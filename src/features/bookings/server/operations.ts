@@ -86,10 +86,11 @@ function newBookingId(): BookingId {
 
 async function promoteWaiting(session: Session, bookings: readonly Booking[], now: Date): Promise<readonly Booking[]> {
   const sessionStart = sessionStartsAt(session);
+  const waitlist = await readWaitlist();
   const result = await promoteFromWaitlist({
     session: sessionFacts(session),
     bookings,
-    waitlist: await readWaitlist(),
+    waitlist,
     now,
     newBookingId,
     claim: async (memberId) => {
@@ -99,12 +100,13 @@ async function promoteWaiting(session: Session, bookings: readonly Booking[], no
   });
   if (result.left.length === 0) return [];
   try {
+    await writeWaitlist(result.waitlist);
     await writeBookings(result.bookings);
   } catch (error) {
     for (const booking of result.promoted) if (booking.entitlement.kind === "credit") await returnCredit(booking.entitlement.packId);
+    await writeWaitlist(waitlist);
     throw error;
   }
-  await writeWaitlist(result.waitlist);
   return result.promoted;
 }
 
