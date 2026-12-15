@@ -2,7 +2,6 @@
 
 import { useActionState } from "react";
 import type { EditSessionResult } from "../model";
-import { submitSessionChanges } from "../server/actions";
 
 const initial: EditSessionResult = { status: "idle" };
 
@@ -14,8 +13,10 @@ export type EditableSession = {
   readonly started: boolean;
 };
 
-export function EditSessionForm({ session }: { readonly session: EditableSession }) {
-  const [result, formAction, pending] = useActionState(submitSessionChanges, initial);
+export type SaveSessionChanges = (previous: EditSessionResult, form: FormData) => Promise<EditSessionResult>;
+
+export function EditSessionForm({ session, saveChanges }: { readonly session: EditableSession; readonly saveChanges: SaveSessionChanges }) {
+  const [result, formAction, pending] = useActionState(saveChanges, initial);
   const fieldErrors = result.status === "invalid" ? result.fieldErrors : {};
 
   return (

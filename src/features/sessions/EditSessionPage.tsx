@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClassTypeId, findClassType } from "@/features/class-types";
-import { formatEnd, formatStart, hasStarted, SessionId, sessionEndsAt, sessionStartsAt, toWallClock } from "./model";
+import { formatEnd, formatStart, hasStarted, isCancelled, SessionId, sessionEndsAt, sessionStartsAt, toWallClock } from "./model";
 import { findSession } from "./server/repository";
-import { EditSessionForm } from "./ui/EditSessionForm";
+import { EditSessionForm, type SaveSessionChanges } from "./ui/EditSessionForm";
 
-export async function EditSessionPage({ id }: { readonly id: string }) {
+export async function EditSessionPage({ id, saveChanges }: { readonly id: string; readonly saveChanges: SaveSessionChanges }) {
   const sessionId = SessionId.safeParse(id);
   const session = sessionId.success ? await findSession(sessionId.data) : undefined;
   if (session === undefined) notFound();
@@ -18,7 +18,9 @@ export async function EditSessionPage({ id }: { readonly id: string }) {
         {classType?.name ?? "Unknown class type"}, {formatStart(startsAt)} to {formatEnd(startsAt, sessionEndsAt(session))}, capacity{" "}
         {session.capacity}
       </p>
+      {isCancelled(session) && <p data-testid="session-cancelled">This session is cancelled.</p>}
       <EditSessionForm
+        saveChanges={saveChanges}
         session={{
           id: session.id,
           coach: session.coach,

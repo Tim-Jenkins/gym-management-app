@@ -1,7 +1,7 @@
 import "server-only";
 import type { ClassType } from "@/features/class-types";
 import { readCollection, writeCollection } from "@/lib/server/json-store";
-import { type NewSession, Session, SessionId, sortByStart } from "../model";
+import { cancelSessionAt, type EditContext, type EditSessionResult, editSession, type NewSession, Session, type SessionChangesInput, SessionId, sortByStart } from "../model";
 
 const COLLECTION = "sessions";
 
@@ -24,12 +24,38 @@ export async function addSession(input: NewSession, classType: ClassType): Promi
     coach: input.coach,
     capacity: input.capacity,
     createdAt: new Date().toISOString(),
+    cancelledAt: null,
   });
   await writeCollection(COLLECTION, [...sessions, session]);
   return session;
 }
 
-export async function saveSession(session: Session): Promise<void> {
+export async function saveSessionChanges(
+  id: SessionId,
+  input: SessionChangesInput,
+  context: EditContext,
+): Promise<Exclude<EditSessionResult, { readonly status: "idle" }>> {
+  const session = await findSession(id);
+  if (session === undefined) return { status: "missing" };
+  const edited = editSession(session, input, context);
+  if (!edited.ok) return { status: "invalid", fieldErrors: edited.fieldErrors };
+  await saveSession(edited.session);
+  return { status: "saved" };
+}
+
+export async function cancelSession(
+  id: SessionId,
+  now: Date,
+): Promise<{ readonly ok: true; readonly session: Session } | { readonly ok: false; readonly reason: "missing" | "already-cancelled" | "started" }> {
+  const session = await findSession(id);
+  if (session === undefined) return { ok: false, reason: "missing" };
+  const cancelled = cancelSessionAt(session, now);
+  if (!cancelled.ok) return cancelled;
+  await saveSession(cancelled.session);
+  return cancelled;
+}
+
+async function saveSession(session: Session): Promise<void> {
   const sessions = await readCollection(COLLECTION, Session);
   await writeCollection(
     COLLECTION,

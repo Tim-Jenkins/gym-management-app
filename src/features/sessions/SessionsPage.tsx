@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { listClassTypes } from "@/features/class-types";
-import { formatEnd, formatStart, sessionEndsAt, sessionStartsAt } from "./model";
+import { formatEnd, formatStart, isCancelled, sessionEndsAt, sessionStartsAt } from "./model";
 import { listSessions } from "./server/repository";
 import { ScheduleSessionForm } from "./ui/ScheduleSessionForm";
 import { SessionList } from "./ui/SessionList";
@@ -15,6 +15,7 @@ export async function SessionsPage() {
     ends: formatEnd(sessionStartsAt(session), sessionEndsAt(session)),
     coach: session.coach,
     capacity: session.capacity,
+    cancelled: isCancelled(session),
   }));
   return (
     <main>

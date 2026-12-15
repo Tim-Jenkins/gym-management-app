@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { ClassTypeId, findClassType } from "@/features/class-types";
-import { type EditSessionResult, editSession, formatStart, parseNewSession, type ScheduleSessionResult, SessionId } from "../model";
-import { addSession, findSession, saveSession } from "./repository";
+import { formatStart, parseNewSession, type ScheduleSessionResult } from "../model";
+import { addSession } from "./repository";
 
 export async function submitNewSession(_previous: ScheduleSessionResult, form: FormData): Promise<ScheduleSessionResult> {
   const parsed = parseNewSession(
@@ -21,20 +21,4 @@ export async function submitNewSession(_previous: ScheduleSessionResult, form: F
   await addSession(parsed.value, classType);
   revalidatePath("/sessions");
   return { status: "scheduled", classTypeName: classType.name, startsAtLabel: formatStart(parsed.value.startsAt) };
-}
-
-export async function submitSessionChanges(_previous: EditSessionResult, form: FormData): Promise<EditSessionResult> {
-  const id = SessionId.safeParse(form.get("sessionId"));
-  const session = id.success ? await findSession(id.data) : undefined;
-  if (session === undefined) return { status: "missing" };
-  const edited = editSession(
-    session,
-    { coach: form.get("coach"), startsAt: form.get("startsAt"), capacity: form.get("capacity") },
-    { now: new Date() },
-  );
-  if (!edited.ok) return { status: "invalid", fieldErrors: edited.fieldErrors };
-  await saveSession(edited.session);
-  revalidatePath("/sessions");
-  revalidatePath(`/sessions/${session.id}`);
-  return { status: "saved" };
 }

@@ -1,0 +1,132 @@
+import "server-only";
+import { ClassPackId, refundCredit, spendCredit } from "@/features/class-packs";
+import { hasActiveMembership, type Member } from "@/features/members";
+import {
+  cancelSession,
+  type EditSessionResult,
+  findSession,
+  isCancelled,
+  type Session,
+  type SessionChangesInput,
+  SessionId,
+  saveSessionChanges,
+  sessionStartsAt,
+} from "@/features/sessions";
+import {
+  Booking,
+  BookingId,
+  type BookingRefusal,
+  bookedCount,
+  cancellationStatus,
+  type Entitlement,
+  hasAnyBooking,
+  isBooked,
+  spotRefusal,
+  withdraw,
+} from "../model";
+import { oneChangeAtATime, readBookings, writeBookings } from "./repository";
+
+function sessionFacts(session: Session) {
+  return { id: session.id, startsAt: sessionStartsAt(session), capacity: session.capacity, cancelled: isCancelled(session) };
+}
+
+async function claimEntitlement(member: Member, sessionStart: Date): Promise<Entitlement | undefined> {
+  if (hasActiveMembership(member, sessionStart)) return { kind: "membership" };
+  const spent = await spendCredit(member.id);
+  return spent.ok ? { kind: "credit", packId: spent.packId } : undefined;
+}
+
+async function returnCredit(packId: string): Promise<void> {
+  const refunded = await refundCredit(ClassPackId.parse(packId));
+  if (!refunded.ok) throw new Error(`Could not return a credit to class pack ${packId}: ${refunded.reason}`);
+}
+
+export function bookMember(
+  sessionId: SessionId,
+  member: Member,
+  now: Date,
+): Promise<{ readonly ok: true; readonly booking: Booking } | { readonly ok: false; readonly reason: BookingRefusal | "missing-session" }> {
+  return oneChangeAtATime(async () => {
+    const session = await findSession(sessionId);
+    if (session === undefined) return { ok: false, reason: "missing-session" };
+    const bookings = await readBookings();
+    const refusal = spotRefusal(sessionFacts(session), member.id, bookings, now);
+    if (refusal !== undefined) return { ok: false, reason: refusal };
+    const entitlement = await claimEntitlement(member, sessionStartsAt(session));
+    if (entitlement === undefined) return { ok: false, reason: "no-entitlement" };
+    const booking = Booking.parse({
+      id: BookingId.parse(crypto.randomUUID()),
+      sessionId: session.id,
+      memberId: member.id,
+      entitlement,
+      status: "booked",
+      bookedAt: now.toISOString(),
+      cancelledAt: null,
+    });
+    try {
+      await writeBookings([...bookings, booking]);
+    } catch (error) {
+      if (entitlement.kind === "credit") await returnCredit(entitlement.packId);
+      throw error;
+    }
+    return { ok: true, booking };
+  });
+}
+
+async function freeSpots(bookings: readonly Booking[], withdrawn: readonly Booking[], refunds: readonly string[]): Promise<void> {
+  const byId = new Map(withdrawn.map((booking) => [booking.id, booking]));
+  await writeBookings(bookings.map((booking) => byId.get(booking.id) ?? booking));
+  for (const packId of refunds) await returnCredit(packId);
+}
+
+export function cancelBooking(
+  bookingId: BookingId,
+  now: Date,
+): Promise<{ readonly ok: true; readonly booking: Booking } | { readonly ok: false; readonly reason: "missing" | "not-booked" }> {
+  return oneChangeAtATime(async () => {
+    const bookings = await readBookings();
+    const booking = bookings.find((candidate) => candidate.id === bookingId);
+    const session = booking === undefined ? undefined : await findSession(SessionId.parse(booking.sessionId));
+    if (booking === undefined || session === undefined) return { ok: false, reason: "missing" };
+    const withdrawn = withdraw(booking, cancellationStatus(sessionStartsAt(session), now), now);
+    if (!withdrawn.ok) return withdrawn;
+    await freeSpots(bookings, [withdrawn.booking], withdrawn.refundPackId === undefined ? [] : [withdrawn.refundPackId]);
+    return { ok: true, booking: withdrawn.booking };
+  });
+}
+
+export function cancelSessionAndBookings(
+  sessionId: SessionId,
+  now: Date,
+): Promise<{ readonly ok: true; readonly bookingsCancelled: number } | { readonly ok: false; readonly reason: "missing" | "already-cancelled" | "started" }> {
+  return oneChangeAtATime(async () => {
+    const cancelled = await cancelSession(sessionId, now);
+    if (!cancelled.ok) return cancelled;
+    const bookings = await readBookings();
+    const withdrawn = bookings
+      .filter((booking) => booking.sessionId === sessionId && isBooked(booking))
+      .map((booking) => withdraw(booking, "cancelled", now))
+      .flatMap((result) => (result.ok ? [result] : []));
+    await freeSpots(
+      bookings,
+      withdrawn.map((result) => result.booking),
+      withdrawn.flatMap((result) => (result.refundPackId === undefined ? [] : [result.refundPackId])),
+    );
+    return { ok: true, bookingsCancelled: withdrawn.length };
+  });
+}
+
+export function editSessionWithBookings(
+  sessionId: SessionId,
+  input: SessionChangesInput,
+  now: Date,
+): Promise<Exclude<EditSessionResult, { readonly status: "idle" }>> {
+  return oneChangeAtATime(async () => {
+    const bookings = await readBookings();
+    return saveSessionChanges(sessionId, input, {
+      now,
+      bookedCount: bookedCount(bookings, sessionId),
+      hasAnyBooking: hasAnyBooking(bookings, sessionId),
+    });
+  });
+}
