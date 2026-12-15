@@ -15,13 +15,16 @@ npm run verify -- run add-member       # one or more by name
 npm run verify -- list                 # what exists
 ```
 
-`run` launches its own instance, checks it, drives the journeys, and cleans up even on failure. Exit code 0 means every named journey passed. Prefer it over the steps below.
+`run` launches its own instance, checks it, drives the journeys, and cleans up even on failure. Each journey starts with an empty gym (the data dir is reset before it), so journeys never depend on each other's order. Exit code 0 means every named journey passed. Prefer it over the steps below.
+
+The stop gate holds you to this: when `src/` has changed on your branch or in your working tree, each journey whose `covers` matches a changed file needs a passing run newer than the change. A changed file no journey covers (shared code such as `src/lib/`) needs every journey.
 
 ## Steps, when you need them separately
 
 - **Launch:** `npm run verify -- launch`. Starts `next dev` on a free port with its own data dir (`.verify/runs/<id>/data`) and build dir, so several agents can verify in parallel. Ready means `/api/health` reports this instance's data dir and `/members` has compiled. Prints the run id.
 - **Doctor:** `npm run verify -- doctor [run-id]`. Read-only. Run it first, and again after any surprise. It fails if the process died or the port is serving a different instance.
-- **Drive:** `npm run verify -- drive <journey> [run-id]`.
+- **Drive:** `npm run verify -- drive <journey> [run-id]`. Keeps the instance's current data, so you can build up state across scratch journeys.
+- **Audit:** `npm run verify -- audit <base>`. Lists journey assertions removed or changed since `<base>`. The verifier runs it.
 - **Cleanup:** `npm run verify -- cleanup [run-id|all]`. Kills only the process group it started, deletes run state, keeps evidence.
 
 ## Evidence
@@ -39,7 +42,7 @@ Proof standards:
 
 ## Writing a journey
 
-Add `scripts/journeys/<name>.mjs` exporting `{ description, run({ page, baseUrl, evidence }) }`. Find elements by role, label and `data-testid`, never by coordinates or CSS position. Call `evidence.step(label)` after each meaningful state, and throw an `Error` with a specific message when an expectation fails. Copy the shape of `add-member.mjs`.
+Add `scripts/journeys/<name>.mjs` exporting `{ description, covers, run({ page, baseUrl, evidence }) }`. `covers` lists the `src/` files and folders (ending in `/`) whose changes this journey proves; the stop gate uses it to decide which journeys a change needs. Find elements by role, label and `data-testid`, never by coordinates or CSS position. Call `evidence.step(label)` after each meaningful state, and throw an `Error` with a specific message when an expectation fails. Copy the shape of `add-member.mjs`.
 
 ## Setup on a new machine
 

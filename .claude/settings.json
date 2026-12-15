@@ -1,6 +1,11 @@
 {
   "permissions": {
     "allow": [
+      "Edit(src/**)",
+      "Edit(.claude/skills/verify-gym-app/features/**)",
+      "Edit(.claude/skills/verify-gym-app/scripts/journeys/**)",
+      "Edit(.verify/**)",
+      "Bash(npm ci)",
       "Bash(npm run check)",
       "Bash(npm run typecheck)",
       "Bash(npm run lint:*)",
@@ -10,10 +15,28 @@
       "Bash(npm run build)",
       "Bash(npx vitest:*)",
       "Bash(npx eslint:*)",
+      "Bash(npx playwright install chromium)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
-      "Bash(git show:*)"
+      "Bash(git show:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git merge-base:*)",
+      "Bash(git branch --show-current)",
+      "Bash(git switch -c:*)",
+      "Bash(git checkout -b:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git restore:*)",
+      "Bash(git push:*)",
+      "Bash(git worktree list:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(gh run list:*)",
+      "Bash(gh run view:*)"
     ]
   },
   "hooks": {
@@ -34,6 +57,11 @@
       }
     ],
     "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-gate.mjs\"", "timeout": 300 }]
+      }
+    ],
+    "SubagentStop": [
       {
         "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-gate.mjs\"", "timeout": 300 }]
       }

@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 import kitchen from "./eslint-rules/plugin.mjs";
 
 export default tseslint.config(
-  { ignores: [".next/**", "node_modules/**", ".verify/**", ".data/**", "next-env.d.ts"] },
+  { ignores: [".next/**", "node_modules/**", ".verify/**", ".data/**", ".claude/worktrees/**", "next-env.d.ts"] },
   {
     linterOptions: { reportUnusedDisableDirectives: "error" },
   },

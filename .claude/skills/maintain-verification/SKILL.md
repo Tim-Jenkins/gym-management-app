@@ -7,7 +7,7 @@ description: "Keep the verify-gym-app skill honest as the app changes: check eve
 
 The feature map and journeys rot the moment the app changes. This is the upkeep pass. Edit only `.claude/skills/verify-gym-app/` here, never product code.
 
-1. **Index.** Every file in `features/` is in `features/README.md`, every journey is named by a feature, and nothing points at a missing file.
+1. **Index.** Every file in `features/` is in `features/README.md`, every journey is named by a feature, every path in a journey's `covers` exists, and nothing points at a missing file.
 2. **Source pass.** For each feature file, read the routes, components and actions it describes (one subagent per feature when there are many). Flag drift: a sub-feature that no longer exists, a label that changed, a path that moved.
 3. **Missing features.** List user-facing routes (`src/app/**/page.tsx`), forms and actions. Anything a user can reach without a map file and journey is a gap.
 4. **Live pass.** `npm run verify -- run all`. For each failure, decide:

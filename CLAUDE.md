@@ -54,8 +54,9 @@ Each rule is enforced by a check, not by this file. If a rule here has no enforc
 | No `as`, `any` or `!`; parse unknown data with zod | `typescript-eslint` strict, `consistent-type-assertions: never`, strict `tsconfig.json` |
 | No `@ts-ignore`/`@ts-expect-error`; lint suppressions need a reason; `kitchen/*` can't be suppressed | `scripts/check-suppressions.mjs` |
 | A lint error is fixed as soon as it's written | `.claude/hooks/lint-file.mjs` (after every edit) |
-| Don't finish with failing checks, or with `src/` changes that weren't verified | `.claude/hooks/stop-gate.mjs` |
-| Gates change only with the operator's approval | `.claude/hooks/protect-gates.mjs` |
+| Don't finish (or let a worktree subagent finish) with failing checks, or with `src/` changes on the branch whose covering journeys haven't passed since | `.claude/hooks/stop-gate.mjs` on `Stop` and `SubagentStop`, journey `covers` |
+| Gates (lint rules, configs, hooks, agents, the verify harness, CI) change only with the operator's approval, in worktrees too | `.claude/hooks/protect-gates.mjs` |
+| Journeys aren't weakened: removed or changed assertions are listed for the verifier | `npm run verify -- audit <base>` |
 | No `--no-verify`, no pushing to main, no plain force-push | `.claude/hooks/guard-bash.mjs`, `.githooks/` |
 | Every commit passes `npm run check`; every push passes `verify run all` | `.githooks/pre-commit`, `.githooks/pre-push`, CI |
 
