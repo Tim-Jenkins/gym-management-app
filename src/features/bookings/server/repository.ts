@@ -1,8 +1,9 @@
 import "server-only";
 import { readCollection, writeCollection } from "@/lib/server/json-store";
-import { Booking } from "../model";
+import { Booking, WaitlistEntry } from "../model";
 
 const COLLECTION = "bookings";
+const WAITLIST_COLLECTION = "waitlist";
 
 let lastChange: Promise<unknown> = Promise.resolve();
 
@@ -22,4 +23,16 @@ export async function writeBookings(bookings: readonly Booking[]): Promise<void>
 
 export async function listSessionBookings(sessionId: string): Promise<Booking[]> {
   return (await readBookings()).filter((booking) => booking.sessionId === sessionId);
+}
+
+export async function readWaitlist(): Promise<WaitlistEntry[]> {
+  return readCollection(WAITLIST_COLLECTION, WaitlistEntry);
+}
+
+export async function writeWaitlist(waitlist: readonly WaitlistEntry[]): Promise<void> {
+  await writeCollection(WAITLIST_COLLECTION, waitlist);
+}
+
+export async function listSessionWaitlist(sessionId: string): Promise<WaitlistEntry[]> {
+  return (await readWaitlist()).filter((entry) => entry.sessionId === sessionId);
 }

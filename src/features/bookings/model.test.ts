@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { Booking, bookedCount, cancellationStatus, cutoffFor, entitlementLabel, hasAnyBooking, refusalMessage, spotRefusal, withdraw } from "./model";
+import {
+  Booking,
+  BookingId,
+  bookedCount,
+  cancellationStatus,
+  clearWaitlist,
+  cutoffFor,
+  type Entitlement,
+  entitlementLabel,
+  hasAnyBooking,
+  promoteFromWaitlist,
+  refusalMessage,
+  spotRefusal,
+  WaitlistEntry,
+  waitingFor,
+  waitlistRefusal,
+  waitlistRefusalMessage,
+  withdraw,
+} from "./model";
 
 const SESSION_ID = "7f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
 const OTHER_SESSION_ID = "8f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
@@ -117,5 +135,138 @@ describe("labels", () => {
   it("say why a booking is refused", () => {
     expect(refusalMessage("no-entitlement", "Nell")).toBe("Nell has no active membership and no credits left, so they can't be booked.");
     expect(refusalMessage("already-booked", "Mia")).toBe("Mia is already booked into this session.");
+  });
+});
+
+const CARL = "3f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
+const NELL = "4f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
+const PAM = "5f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
+const LATER = new Date(2026, 11, 16, 9, 0);
+
+function waiting(memberId: string, overrides: Partial<Record<keyof WaitlistEntry, unknown>> = {}): WaitlistEntry {
+  nextId += 1;
+  return WaitlistEntry.parse({
+    id: `c${String(nextId).padStart(7, "0")}-8a5b-4c1d-9e2f-0a1b2c3d4e5f`,
+    sessionId: SESSION_ID,
+    memberId,
+    status: "waiting",
+    joinedAt: BOOKED_AT.toISOString(),
+    leftAt: null,
+    ...overrides,
+  });
+}
+
+function newBookingId(): BookingId {
+  nextId += 1;
+  return BookingId.parse(`d${String(nextId).padStart(7, "0")}-8a5b-4c1d-9e2f-0a1b2c3d4e5f`);
+}
+
+function entitlements(byMember: Record<string, Entitlement | undefined>) {
+  const asked: string[] = [];
+  return {
+    asked,
+    claim: (memberId: string) => {
+      asked.push(memberId);
+      return Promise.resolve(byMember[memberId]);
+    },
+  };
+}
+
+const credit: Entitlement = { kind: "credit", packId: PACK_ID };
+const membership: Entitlement = { kind: "membership" };
+const full = [booking({ memberId: MARY }), booking({ memberId: ADA })];
+
+describe("joining the waitlist", () => {
+  it("is allowed only when the session is full", () => {
+    expect(waitlistRefusal(session, CARL, full, [], BOOKED_AT)).toBeUndefined();
+    expect(waitlistRefusal(session, CARL, [booking({ memberId: ADA })], [], BOOKED_AT)).toBe("session-not-full");
+  });
+
+  it("is refused for a member already booked or already waiting, but not one who left the waitlist", () => {
+    expect(waitlistRefusal(session, MARY, full, [], BOOKED_AT)).toBe("already-booked");
+    expect(waitlistRefusal(session, CARL, full, [waiting(CARL)], BOOKED_AT)).toBe("already-waitlisted");
+    expect(waitlistRefusal(session, CARL, full, [waiting(CARL, { status: "removed-no-entitlement" }), waiting(CARL, { status: "promoted" })], BOOKED_AT)).toBeUndefined();
+    expect(waitlistRefusal(session, CARL, full, [waiting(CARL, { sessionId: OTHER_SESSION_ID })], BOOKED_AT)).toBeUndefined();
+  });
+
+  it("is refused for a cancelled or started session", () => {
+    expect(waitlistRefusal({ ...session, cancelled: true }, CARL, full, [], BOOKED_AT)).toBe("session-cancelled");
+    expect(waitlistRefusal(session, CARL, full, [], START)).toBe("session-started");
+  });
+
+  it("says why it was refused", () => {
+    expect(waitlistRefusalMessage("already-waitlisted", "Dan")).toBe("Dan is already on the waitlist.");
+    expect(waitlistRefusalMessage("session-not-full", "Carl")).toBe("This session has a free spot, so book Carl instead.");
+    expect(waitlistRefusalMessage("already-booked", "Mia")).toBe("Mia is already booked into this session.");
+  });
+});
+
+describe("promotion", () => {
+  const oneFree = [booking({ memberId: MARY }), booking({ memberId: ADA, status: "cancelled" })];
+
+  it("books the first member waiting, in join order, on the entitlement they have at that moment", async () => {
+    const waitlist = [waiting(CARL), waiting(NELL), waiting(PAM)];
+    const { claim, asked } = entitlements({ [CARL]: credit, [NELL]: credit, [PAM]: membership });
+    const result = await promoteFromWaitlist({ session, bookings: oneFree, waitlist, now: LATER, claim, newBookingId });
+    expect(asked).toEqual([CARL]);
+    expect(result.promoted.map((b) => [b.memberId, b.entitlement, b.status, b.bookedAt])).toEqual([[CARL, credit, "booked", LATER.toISOString()]]);
+    expect(bookedCount(result.bookings, SESSION_ID)).toBe(2);
+    expect(waitingFor(result.waitlist, SESSION_ID).map((e) => e.memberId)).toEqual([NELL, PAM]);
+    expect(result.waitlist.find((e) => e.memberId === CARL)?.status).toBe("promoted");
+  });
+
+  it("removes a member with no entitlement and tries the next one", async () => {
+    const waitlist = [waiting(NELL), waiting(CARL), waiting(PAM)];
+    const { claim, asked } = entitlements({ [CARL]: credit, [PAM]: membership });
+    const result = await promoteFromWaitlist({ session, bookings: oneFree, waitlist, now: LATER, claim, newBookingId });
+    expect(asked).toEqual([NELL, CARL]);
+    expect(result.promoted.map((b) => b.memberId)).toEqual([CARL]);
+    expect(result.removed.map((e) => [e.memberId, e.status, e.leftAt])).toEqual([[NELL, "removed-no-entitlement", LATER.toISOString()]]);
+    expect(waitingFor(result.waitlist, SESSION_ID).map((e) => e.memberId)).toEqual([PAM]);
+  });
+
+  it("fills as many spots as are free and no more", async () => {
+    const waitlist = [waiting(CARL), waiting(NELL), waiting(PAM)];
+    const { claim } = entitlements({ [CARL]: credit, [NELL]: credit, [PAM]: membership });
+    const raised = { ...session, capacity: 4 };
+    const result = await promoteFromWaitlist({ session: raised, bookings: full, waitlist, now: LATER, claim, newBookingId });
+    expect(result.promoted.map((b) => b.memberId)).toEqual([CARL, NELL]);
+    expect(bookedCount(result.bookings, SESSION_ID)).toBe(4);
+    const again = await promoteFromWaitlist({ session: raised, bookings: result.bookings, waitlist: result.waitlist, now: LATER, claim, newBookingId });
+    expect(again.promoted).toEqual([]);
+    expect(waitingFor(again.waitlist, SESSION_ID).map((e) => e.memberId)).toEqual([PAM]);
+  });
+
+  it("promotes no one when the session is full, has started or is cancelled", async () => {
+    const waitlist = [waiting(CARL)];
+    const { claim, asked } = entitlements({ [CARL]: credit });
+    for (const [facts, bookings, now] of [
+      [session, full, LATER],
+      [session, oneFree, START],
+      [{ ...session, cancelled: true }, oneFree, LATER],
+    ] as const) {
+      const result = await promoteFromWaitlist({ session: facts, bookings, waitlist, now, claim, newBookingId });
+      expect(result.promoted).toEqual([]);
+      expect(result.waitlist).toEqual(waitlist);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("leaves other sessions' waitlists alone", async () => {
+    const waitlist = [waiting(CARL, { sessionId: OTHER_SESSION_ID }), waiting(NELL)];
+    const { claim } = entitlements({ [CARL]: credit, [NELL]: credit });
+    const result = await promoteFromWaitlist({ session, bookings: oneFree, waitlist, now: LATER, claim, newBookingId });
+    expect(result.promoted.map((b) => b.memberId)).toEqual([NELL]);
+    expect(result.waitlist[0]).toEqual(waitlist[0]);
+  });
+});
+
+describe("cancelling a session's waitlist", () => {
+  it("clears everyone still waiting on that session only", () => {
+    const waitlist = [waiting(CARL), waiting(NELL, { status: "promoted" }), waiting(PAM, { sessionId: OTHER_SESSION_ID })];
+    const result = clearWaitlist(waitlist, SESSION_ID, LATER);
+    expect(result.cleared).toBe(1);
+    expect(result.waitlist.map((e) => e.status)).toEqual(["cleared", "promoted", "waiting"]);
+    expect(waitingFor(result.waitlist, SESSION_ID)).toEqual([]);
   });
 });

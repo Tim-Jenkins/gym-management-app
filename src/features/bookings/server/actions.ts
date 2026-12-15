@@ -3,8 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { getMember } from "@/features/members";
 import { type EditSessionResult, SessionId } from "@/features/sessions";
-import { BookingId, type BookResult, type CancelBookingResult, type CancelSessionResult, refusalMessage } from "../model";
-import { bookMember, cancelBooking, cancelSessionAndBookings, editSessionWithBookings } from "./operations";
+import {
+  BookingId,
+  type BookResult,
+  type CancelBookingResult,
+  type CancelSessionResult,
+  type JoinWaitlistResult,
+  refusalMessage,
+  waitlistRefusalMessage,
+} from "../model";
+import { bookMember, cancelBooking, cancelSessionAndBookings, editSessionWithBookings, joinWaitlist } from "./operations";
 
 function refreshSession(sessionId: string): void {
   revalidatePath("/sessions");
@@ -34,7 +42,7 @@ export async function submitBookingCancellation(bookingId: string): Promise<Canc
     return { status: "refused", message: result.reason === "missing" ? "This booking no longer exists." : "This booking is already cancelled." };
   }
   refreshSession(result.booking.sessionId);
-  revalidatePath(`/members/${result.booking.memberId}`);
+  for (const memberId of [result.booking.memberId, ...result.promotedMemberIds]) revalidatePath(`/members/${memberId}`);
   return { status: "done" };
 }
 
@@ -64,6 +72,23 @@ export async function submitSessionChanges(_previous: EditSessionResult, form: F
     { coach: form.get("coach"), startsAt: form.get("startsAt"), capacity: form.get("capacity") },
     new Date(),
   );
-  if (result.status === "saved") refreshSession(id.data);
+  if (result.status === "saved") {
+    refreshSession(id.data);
+    revalidatePath("/members/[id]", "page");
+  }
   return result;
+}
+
+export async function submitWaitlistJoin(sessionId: string, _previous: JoinWaitlistResult, form: FormData): Promise<JoinWaitlistResult> {
+  const id = SessionId.safeParse(sessionId);
+  const memberId = form.get("memberId");
+  const member = typeof memberId === "string" && memberId !== "" ? await getMember(memberId) : undefined;
+  if (member === undefined) return { status: "invalid", message: "Choose a member to add to the waitlist" };
+  if (!id.success) return { status: "refused", message: "This session no longer exists." };
+  const result = await joinWaitlist(id.data, member, new Date());
+  if (!result.ok) {
+    return { status: "refused", message: result.reason === "missing-session" ? "This session no longer exists." : waitlistRefusalMessage(result.reason, member.name) };
+  }
+  refreshSession(id.data);
+  return { status: "joined", memberName: member.name, position: result.position };
 }

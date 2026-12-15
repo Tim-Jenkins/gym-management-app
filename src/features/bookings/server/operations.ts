@@ -1,6 +1,6 @@
 import "server-only";
 import { ClassPackId, refundCredit, spendCredit } from "@/features/class-packs";
-import { hasActiveMembership, type Member } from "@/features/members";
+import { getMember, hasActiveMembership, type Member } from "@/features/members";
 import {
   cancelSession,
   type EditSessionResult,
@@ -18,13 +18,20 @@ import {
   type BookingRefusal,
   bookedCount,
   cancellationStatus,
+  clearWaitlist,
   type Entitlement,
   hasAnyBooking,
   isBooked,
+  promoteFromWaitlist,
   spotRefusal,
+  WaitlistEntry,
+  WaitlistEntryId,
+  type WaitlistRefusal,
+  waitingFor,
+  waitlistRefusal,
   withdraw,
 } from "../model";
-import { oneChangeAtATime, readBookings, writeBookings } from "./repository";
+import { oneChangeAtATime, readBookings, readWaitlist, writeBookings, writeWaitlist } from "./repository";
 
 function sessionFacts(session: Session) {
   return { id: session.id, startsAt: sessionStartsAt(session), capacity: session.capacity, cancelled: isCancelled(session) };
@@ -55,7 +62,7 @@ export function bookMember(
     const entitlement = await claimEntitlement(member, sessionStartsAt(session));
     if (entitlement === undefined) return { ok: false, reason: "no-entitlement" };
     const booking = Booking.parse({
-      id: BookingId.parse(crypto.randomUUID()),
+      id: newBookingId(),
       sessionId: session.id,
       memberId: member.id,
       entitlement,
@@ -73,16 +80,55 @@ export function bookMember(
   });
 }
 
-async function freeSpots(bookings: readonly Booking[], withdrawn: readonly Booking[], refunds: readonly string[]): Promise<void> {
+function newBookingId(): BookingId {
+  return BookingId.parse(crypto.randomUUID());
+}
+
+async function promoteWaiting(session: Session, bookings: readonly Booking[], now: Date): Promise<readonly Booking[]> {
+  const sessionStart = sessionStartsAt(session);
+  const result = await promoteFromWaitlist({
+    session: sessionFacts(session),
+    bookings,
+    waitlist: await readWaitlist(),
+    now,
+    newBookingId,
+    claim: async (memberId) => {
+      const member = await getMember(memberId);
+      return member === undefined ? undefined : claimEntitlement(member, sessionStart);
+    },
+  });
+  if (result.promoted.length === 0 && result.removed.length === 0) return [];
+  try {
+    await writeBookings(result.bookings);
+  } catch (error) {
+    for (const booking of result.promoted) if (booking.entitlement.kind === "credit") await returnCredit(booking.entitlement.packId);
+    throw error;
+  }
+  await writeWaitlist(result.waitlist);
+  return result.promoted;
+}
+
+async function freeSpots(
+  session: Session,
+  bookings: readonly Booking[],
+  withdrawn: readonly Booking[],
+  refunds: readonly string[],
+  now: Date,
+): Promise<readonly Booking[]> {
   const byId = new Map(withdrawn.map((booking) => [booking.id, booking]));
-  await writeBookings(bookings.map((booking) => byId.get(booking.id) ?? booking));
+  const remaining = bookings.map((booking) => byId.get(booking.id) ?? booking);
+  await writeBookings(remaining);
   for (const packId of refunds) await returnCredit(packId);
+  return promoteWaiting(session, remaining, now);
 }
 
 export function cancelBooking(
   bookingId: BookingId,
   now: Date,
-): Promise<{ readonly ok: true; readonly booking: Booking } | { readonly ok: false; readonly reason: "missing" | "not-booked" }> {
+): Promise<
+  | { readonly ok: true; readonly booking: Booking; readonly promotedMemberIds: readonly string[] }
+  | { readonly ok: false; readonly reason: "missing" | "not-booked" }
+> {
   return oneChangeAtATime(async () => {
     const bookings = await readBookings();
     const booking = bookings.find((candidate) => candidate.id === bookingId);
@@ -90,8 +136,8 @@ export function cancelBooking(
     if (booking === undefined || session === undefined) return { ok: false, reason: "missing" };
     const withdrawn = withdraw(booking, cancellationStatus(sessionStartsAt(session), now), now);
     if (!withdrawn.ok) return withdrawn;
-    await freeSpots(bookings, [withdrawn.booking], withdrawn.refundPackId === undefined ? [] : [withdrawn.refundPackId]);
-    return { ok: true, booking: withdrawn.booking };
+    const promoted = await freeSpots(session, bookings, [withdrawn.booking], withdrawn.refundPackId === undefined ? [] : [withdrawn.refundPackId], now);
+    return { ok: true, booking: withdrawn.booking, promotedMemberIds: promoted.map((promotion) => promotion.memberId) };
   });
 }
 
@@ -108,10 +154,14 @@ export function cancelSessionAndBookings(
       .map((booking) => withdraw(booking, "cancelled", now))
       .flatMap((result) => (result.ok ? [result] : []));
     await freeSpots(
+      cancelled.session,
       bookings,
       withdrawn.map((result) => result.booking),
       withdrawn.flatMap((result) => (result.refundPackId === undefined ? [] : [result.refundPackId])),
+      now,
     );
+    const cleared = clearWaitlist(await readWaitlist(), sessionId, now);
+    if (cleared.cleared > 0) await writeWaitlist(cleared.waitlist);
     return { ok: true, bookingsCancelled: withdrawn.length, memberIds: withdrawn.map((result) => result.booking.memberId) };
   });
 }
@@ -123,10 +173,38 @@ export function editSessionWithBookings(
 ): Promise<Exclude<EditSessionResult, { readonly status: "idle" }>> {
   return oneChangeAtATime(async () => {
     const bookings = await readBookings();
-    return saveSessionChanges(sessionId, input, {
+    const result = await saveSessionChanges(sessionId, input, {
       now,
       bookedCount: bookedCount(bookings, sessionId),
       hasAnyBooking: hasAnyBooking(bookings, sessionId),
     });
+    const saved = result.status === "saved" ? await findSession(sessionId) : undefined;
+    if (saved !== undefined) await promoteWaiting(saved, bookings, now);
+    return result;
+  });
+}
+
+export function joinWaitlist(
+  sessionId: SessionId,
+  member: Member,
+  now: Date,
+): Promise<{ readonly ok: true; readonly position: number } | { readonly ok: false; readonly reason: WaitlistRefusal | "missing-session" }> {
+  return oneChangeAtATime(async () => {
+    const session = await findSession(sessionId);
+    if (session === undefined) return { ok: false, reason: "missing-session" };
+    const [bookings, waitlist] = await Promise.all([readBookings(), readWaitlist()]);
+    const refusal = waitlistRefusal(sessionFacts(session), member.id, bookings, waitlist, now);
+    if (refusal !== undefined) return { ok: false, reason: refusal };
+    const entry = WaitlistEntry.parse({
+      id: WaitlistEntryId.parse(crypto.randomUUID()),
+      sessionId: session.id,
+      memberId: member.id,
+      status: "waiting",
+      joinedAt: now.toISOString(),
+      leftAt: null,
+    });
+    const updated = [...waitlist, entry];
+    await writeWaitlist(updated);
+    return { ok: true, position: waitingFor(updated, session.id).length };
   });
 }

@@ -1,17 +1,22 @@
 import { listMembers } from "@/features/members";
 import { findSession, hasStarted, isCancelled, SessionId } from "@/features/sessions";
-import { bookedCount, entitlementLabel, isBooked, statusLabel } from "./model";
-import { listSessionBookings } from "./server/repository";
+import { bookedCount, entitlementLabel, isBooked, statusLabel, waitingFor, waitlistRemovalReason } from "./model";
+import { listSessionBookings, listSessionWaitlist } from "./server/repository";
 import { BookMemberForm } from "./ui/BookMemberForm";
 import { CancelBookingButton } from "./ui/CancelBookingButton";
 import { CancelSessionButton } from "./ui/CancelSessionButton";
+import { JoinWaitlistForm } from "./ui/JoinWaitlistForm";
 
 export async function SessionBookingsSection({ sessionId }: { readonly sessionId: string }) {
   const id = SessionId.safeParse(sessionId);
   const session = id.success ? await findSession(id.data) : undefined;
   if (session === undefined) return null;
-  const [bookings, members] = await Promise.all([listSessionBookings(session.id), listMembers()]);
+  const [bookings, waitlist, members] = await Promise.all([listSessionBookings(session.id), listSessionWaitlist(session.id), listMembers()]);
   const names = new Map<string, string>(members.map((member) => [member.id, member.name]));
+  const nameOf = (memberId: string) => names.get(memberId) ?? "Unknown member";
+  const choices = members.map((member) => ({ id: member.id, name: member.name })).sort((a, b) => a.name.localeCompare(b.name));
+  const waiting = waitingFor(waitlist, session.id);
+  const removed = waitlist.filter((entry) => entry.status === "removed-no-entitlement");
   const open = !isCancelled(session) && !hasStarted(session, new Date());
   return (
     <section aria-labelledby="bookings-heading">
@@ -21,10 +26,7 @@ export async function SessionBookingsSection({ sessionId }: { readonly sessionId
       </p>
       {open ? (
         <>
-          <BookMemberForm
-            sessionId={session.id}
-            members={members.map((member) => ({ id: member.id, name: member.name })).sort((a, b) => a.name.localeCompare(b.name))}
-          />
+          <BookMemberForm sessionId={session.id} members={choices} />
           <CancelSessionButton sessionId={session.id} />
         </>
       ) : (
@@ -46,7 +48,7 @@ export async function SessionBookingsSection({ sessionId }: { readonly sessionId
           </thead>
           <tbody>
             {bookings.map((booking) => {
-              const name = names.get(booking.memberId) ?? "Unknown member";
+              const name = nameOf(booking.memberId);
               return (
                 <tr key={booking.id} data-testid="booking-row">
                   <td>{name}</td>
@@ -58,6 +60,27 @@ export async function SessionBookingsSection({ sessionId }: { readonly sessionId
             })}
           </tbody>
         </table>
+      )}
+      <h3 id="waitlist-heading">Waitlist</h3>
+      {open && <JoinWaitlistForm sessionId={session.id} members={choices} />}
+      {waiting.length === 0 ? (
+        <p data-testid="waitlist-empty">No one is waiting.</p>
+      ) : (
+        <ol aria-labelledby="waitlist-heading">
+          {waiting.map((entry, index) => (
+            <li key={entry.id} data-testid="waitlist-entry">{`${String(index + 1)}. ${nameOf(entry.memberId)}`}</li>
+          ))}
+        </ol>
+      )}
+      {removed.length > 0 && (
+        <>
+          <h4 id="waitlist-removed-heading">Removed from the waitlist</h4>
+          <ul aria-labelledby="waitlist-removed-heading">
+            {removed.map((entry) => (
+              <li key={entry.id} data-testid="waitlist-removed">{`${nameOf(entry.memberId)}: ${waitlistRemovalReason}`}</li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );
