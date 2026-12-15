@@ -22,6 +22,10 @@ export default {
     await evidence.step("empty-state");
 
     await addMember(page, { name: "First Member", email: "first@example.com", plan: "monthly" });
+    await page.getByTestId("members-count").waitFor();
+    const one = (await page.getByTestId("members-count").textContent())?.trim();
+    expect(one === "1 member", `expected member count "1 member", got ${JSON.stringify(one)}`);
+    await evidence.step("one-member-counted");
     await addMember(page, { name: "Second Member", email: "second@example.com", plan: "annual" });
     await page.reload();
 

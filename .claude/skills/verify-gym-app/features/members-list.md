@@ -12,7 +12,7 @@ The table of the gym's members on `/members`, newest first.
 Main nav, then Members.
 
 ## Driving it with Playwright
-Journey `members-list`: checks the empty state and no count when the data dir is empty, adds two members through the form, reloads, and checks the newest is first with the right plan labels and "2 members" shows above the table.
+Journey `members-list`: checks the empty state and no count when the data dir is empty, adds a member and checks "1 member", adds a second, reloads, and checks the newest is first with the right plan labels and "2 members" shows above the table.
 
 ## Gotchas
 - Relies on `run` giving each journey an empty gym. Driven with `drive` on an instance that already has members, it fails at the empty-state step.
