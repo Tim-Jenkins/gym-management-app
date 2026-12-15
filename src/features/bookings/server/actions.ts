@@ -5,7 +5,6 @@ import { getMember } from "@/features/members";
 import { type EditSessionResult, SessionId } from "@/features/sessions";
 import { BookingId, type BookResult, type CancelBookingResult, type CancelSessionResult, refusalMessage } from "../model";
 import { bookMember, cancelBooking, cancelSessionAndBookings, editSessionWithBookings } from "./operations";
-import { readBookings } from "./repository";
 
 function refreshSession(sessionId: string): void {
   revalidatePath("/sessions");
@@ -53,9 +52,7 @@ export async function submitSessionCancellation(sessionId: string): Promise<Canc
     return { status: "refused", message: sessionCancellationRefusals[result.reason] };
   }
   refreshSession(id.data);
-  for (const booking of await readBookings()) {
-    if (booking.sessionId === id.data) revalidatePath(`/members/${booking.memberId}`);
-  }
+  for (const memberId of result.memberIds) revalidatePath(`/members/${memberId}`);
   return { status: "cancelled", bookingsCancelled: result.bookingsCancelled };
 }
 

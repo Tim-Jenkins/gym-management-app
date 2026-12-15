@@ -98,7 +98,7 @@ export function cancelBooking(
 export function cancelSessionAndBookings(
   sessionId: SessionId,
   now: Date,
-): Promise<{ readonly ok: true; readonly bookingsCancelled: number } | { readonly ok: false; readonly reason: "missing" | "already-cancelled" | "started" }> {
+): Promise<{ readonly ok: true; readonly bookingsCancelled: number; readonly memberIds: readonly string[] } | { readonly ok: false; readonly reason: "missing" | "already-cancelled" | "started" }> {
   return oneChangeAtATime(async () => {
     const cancelled = await cancelSession(sessionId, now);
     if (!cancelled.ok) return cancelled;
@@ -112,7 +112,7 @@ export function cancelSessionAndBookings(
       withdrawn.map((result) => result.booking),
       withdrawn.flatMap((result) => (result.refundPackId === undefined ? [] : [result.refundPackId])),
     );
-    return { ok: true, bookingsCancelled: withdrawn.length };
+    return { ok: true, bookingsCancelled: withdrawn.length, memberIds: withdrawn.map((result) => result.booking.memberId) };
   });
 }
 

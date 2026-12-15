@@ -5,6 +5,14 @@ import { cancelSessionAt, type EditContext, type EditSessionResult, editSession,
 
 const COLLECTION = "sessions";
 
+let lastChange: Promise<unknown> = Promise.resolve();
+
+function oneChangeAtATime<T>(change: () => Promise<T>): Promise<T> {
+  const result = lastChange.then(change);
+  lastChange = result.catch(() => undefined);
+  return result;
+}
+
 export async function listSessions(): Promise<Session[]> {
   return sortByStart(await readCollection(COLLECTION, Session));
 }
@@ -14,45 +22,51 @@ export async function findSession(id: SessionId): Promise<Session | undefined> {
   return sessions.find((session) => session.id === id);
 }
 
-export async function addSession(input: NewSession, classType: ClassType): Promise<Session> {
-  const sessions = await readCollection(COLLECTION, Session);
-  const session = Session.parse({
-    id: SessionId.parse(crypto.randomUUID()),
-    classTypeId: classType.id,
-    startsAt: input.startsAt.toISOString(),
-    durationMinutes: classType.defaultDurationMinutes,
-    coach: input.coach,
-    capacity: input.capacity,
-    createdAt: new Date().toISOString(),
-    cancelledAt: null,
+export function addSession(input: NewSession, classType: ClassType): Promise<Session> {
+  return oneChangeAtATime(async () => {
+    const sessions = await readCollection(COLLECTION, Session);
+    const session = Session.parse({
+      id: SessionId.parse(crypto.randomUUID()),
+      classTypeId: classType.id,
+      startsAt: input.startsAt.toISOString(),
+      durationMinutes: classType.defaultDurationMinutes,
+      coach: input.coach,
+      capacity: input.capacity,
+      createdAt: new Date().toISOString(),
+      cancelledAt: null,
+    });
+    await writeCollection(COLLECTION, [...sessions, session]);
+    return session;
   });
-  await writeCollection(COLLECTION, [...sessions, session]);
-  return session;
 }
 
-export async function saveSessionChanges(
+export function saveSessionChanges(
   id: SessionId,
   input: SessionChangesInput,
   context: EditContext,
 ): Promise<Exclude<EditSessionResult, { readonly status: "idle" }>> {
-  const session = await findSession(id);
-  if (session === undefined) return { status: "missing" };
-  const edited = editSession(session, input, context);
-  if (!edited.ok) return { status: "invalid", fieldErrors: edited.fieldErrors };
-  await saveSession(edited.session);
-  return { status: "saved" };
+  return oneChangeAtATime(async () => {
+    const session = await findSession(id);
+    if (session === undefined) return { status: "missing" };
+    const edited = editSession(session, input, context);
+    if (!edited.ok) return { status: "invalid", fieldErrors: edited.fieldErrors };
+    await saveSession(edited.session);
+    return { status: "saved" };
+  });
 }
 
-export async function cancelSession(
+export function cancelSession(
   id: SessionId,
   now: Date,
 ): Promise<{ readonly ok: true; readonly session: Session } | { readonly ok: false; readonly reason: "missing" | "already-cancelled" | "started" }> {
-  const session = await findSession(id);
-  if (session === undefined) return { ok: false, reason: "missing" };
-  const cancelled = cancelSessionAt(session, now);
-  if (!cancelled.ok) return cancelled;
-  await saveSession(cancelled.session);
-  return cancelled;
+  return oneChangeAtATime(async () => {
+    const session = await findSession(id);
+    if (session === undefined) return { ok: false, reason: "missing" };
+    const cancelled = cancelSessionAt(session, now);
+    if (!cancelled.ok) return cancelled;
+    await saveSession(cancelled.session);
+    return cancelled;
+  });
 }
 
 async function saveSession(session: Session): Promise<void> {
