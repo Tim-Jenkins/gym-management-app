@@ -16,11 +16,13 @@ describe("isGate", () => {
   }
 });
 
+const envWithoutGit = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+
 describe("check-gates", () => {
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "check-gates.mjs");
   function repoWith(file) {
     const dir = mkdtempSync(path.join(os.tmpdir(), "check-gates-"));
-    const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "pipe" });
+    const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "pipe", env: envWithoutGit });
     git("init", "-q", "-b", "main");
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base");
     mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
@@ -31,7 +33,7 @@ describe("check-gates", () => {
   }
   function run(dir, labels) {
     try {
-      execFileSync("node", [script, "HEAD~1"], { cwd: dir, stdio: "pipe", env: { ...process.env, PR_LABELS: labels } });
+      execFileSync("node", [script, "HEAD~1"], { cwd: dir, stdio: "pipe", env: { ...envWithoutGit, PR_LABELS: labels } });
       return 0;
     } catch (error) {
       return error.status;

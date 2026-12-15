@@ -25,28 +25,4 @@ jobs:
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-        run: node "$RUNNER_TEMP/gates/check-gates.mjs" "origin/${BASE_REF}" HEADname: gates
-
-on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
-
-permissions:
-  contents: read
-
-jobs:
-  gates:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Fetch the PR head without running its code
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head"
-      - name: Gate files need the operator's gate-change label
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-        run: node scripts/check-gates.mjs "origin/${BASE_REF}" FETCH_HEAD
+        run: node "$RUNNER_TEMP/gates/check-gates.mjs" "origin/${BASE_REF}" HEAD
