@@ -52,6 +52,7 @@ export const Session = z.object({
   coach: z.string().min(1),
   capacity: z.number().int().positive(),
   createdAt: z.iso.datetime(),
+  cancelledAt: z.iso.datetime().nullable().default(null),
 });
 export type Session = z.infer<typeof Session>;
 
@@ -120,7 +121,20 @@ export function sortByStart(sessions: readonly Session[]): Session[] {
   return [...sessions].sort((a, b) => sessionStartsAt(a).getTime() - sessionStartsAt(b).getTime());
 }
 
-export type EditContext = { readonly now: Date };
+export function isCancelled(session: Session): boolean {
+  return session.cancelledAt !== null;
+}
+
+export function cancelSessionAt(
+  session: Session,
+  now: Date,
+): { readonly ok: true; readonly session: Session } | { readonly ok: false; readonly reason: "already-cancelled" | "started" } {
+  if (isCancelled(session)) return { ok: false, reason: "already-cancelled" };
+  if (hasStarted(session, now)) return { ok: false, reason: "started" };
+  return { ok: true, session: { ...session, cancelledAt: now.toISOString() } };
+}
+
+export type EditContext = { readonly now: Date; readonly bookedCount: number; readonly hasAnyBooking: boolean };
 
 type ProposedEdit = {
   readonly session: Session;
@@ -144,7 +158,15 @@ const onlyCoachChangesOnceStarted: EditRule = ({ session, startChanged, capacity
 const startMovesOnlyIntoTheFuture: EditRule = ({ startsAt, startChanged, context }) =>
   startChanged && startsAt <= context.now ? { startsAt: FUTURE_START_ERROR } : {};
 
-const editRules: readonly EditRule[] = [onlyCoachChangesOnceStarted, startMovesOnlyIntoTheFuture];
+const startFixedOnceAnyoneBooked: EditRule = ({ startChanged, context }) =>
+  startChanged && context.hasAnyBooking ? { startsAt: "This session has bookings, so its start time can't change" } : {};
+
+const capacityNotBelowBooked: EditRule = ({ capacity, capacityChanged, context }) =>
+  capacityChanged && capacity < context.bookedCount
+    ? { capacity: `${String(context.bookedCount)} members are booked, so the capacity can't go below ${String(context.bookedCount)}` }
+    : {};
+
+const editRules: readonly EditRule[] = [onlyCoachChangesOnceStarted, startMovesOnlyIntoTheFuture, startFixedOnceAnyoneBooked, capacityNotBelowBooked];
 
 export type SessionChangesInput = { readonly coach: unknown; readonly startsAt?: unknown; readonly capacity?: unknown };
 

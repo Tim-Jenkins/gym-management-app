@@ -117,6 +117,7 @@ export default {
     expect(cells[1][1].includes("10:00") && cells[1][2] === "11:00", `Yoga row should start 10:00 and end 11:00: ${JSON.stringify(cells[1])}`);
     expect(cells[0][3] === "Ben" && cells[0][4] === "15", `Spin row coach/capacity wrong: ${JSON.stringify(cells[0])}`);
     expect(cells[1][3] === "Ana" && cells[1][4] === "12", `Yoga row coach/capacity wrong: ${JSON.stringify(cells[1])}`);
+    expect(cells[0][5] === "Scheduled" && cells[1][5] === "Scheduled", `new sessions should show status Scheduled: ${JSON.stringify(cells)}`);
     const yoga = storedByCoach(evidence, "Ana");
     expect(yoga !== undefined, "Yoga session with coach Ana (trimmed) not stored");
     expect(new Date(yoga.startsAt).getTime() === yogaStart.getTime(), `stored Yoga start ${yoga.startsAt} is not ${yogaStart.toISOString()}`);
@@ -156,7 +157,9 @@ export default {
     await form.getByRole("status").filter({ hasText: "Scheduled Spin" }).waitFor();
     await page.reload();
     cells = await rowCells(page);
-    expect(cells[0][3] === "Cy" && cells[0][2] === clockTime(new Date(soonStart.getTime() + 45 * 60_000)), `soon session should be first: ${JSON.stringify(cells)}`);
+    const soonEnd = new Date(soonStart.getTime() + 45 * 60_000);
+    const soonEndShown = soonEnd.toDateString() === soonStart.toDateString() ? cells[0][2] === clockTime(soonEnd) : cells[0][2].endsWith(`, ${clockTime(soonEnd)}`) && cells[0][2] !== clockTime(soonEnd);
+    expect(cells[0][3] === "Cy" && soonEndShown, `soon session should be first, ending ${soonEnd.toString()}: ${JSON.stringify(cells)}`);
     await page.getByTestId("session-row").filter({ hasText: "Cy" }).getByRole("link", { name: "Edit" }).click();
     await page.getByRole("heading", { level: 1, name: "Edit session" }).waitFor();
     expect((await page.getByTestId("session-started").count()) === 0, "session marked started before its start time");

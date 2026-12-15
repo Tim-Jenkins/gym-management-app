@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { editSession, formatEnd, hasStarted, parseNewSession, parseWallClock, Session, sessionEndsAt, sortByStart, toWallClock } from "./model";
+import { cancelSessionAt, editSession, formatEnd, hasStarted, isCancelled, parseNewSession, parseWallClock, Session, sessionEndsAt, sortByStart, toWallClock } from "./model";
 
 const CLASS_TYPE_ID = "6f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
 const CAPACITY_ERROR = "Enter the capacity as a whole number of places above zero";
 const START = new Date(2026, 11, 20, 18, 0);
 const BEFORE_START = new Date(2026, 11, 20, 17, 59, 59, 999);
+const NO_BOOKINGS = { bookedCount: 0, hasAnyBooking: false };
 
 function session(overrides: Partial<Record<keyof Session, unknown>> = {}): Session {
   return Session.parse({
@@ -90,7 +91,7 @@ describe("a session's times", () => {
 });
 
 describe("editSession before the session starts", () => {
-  const context = { now: BEFORE_START };
+  const context = { now: BEFORE_START, ...NO_BOOKINGS };
 
   it("changes the coach, start time and capacity together", () => {
     const result = editSession(session(), { coach: " Ben ", startsAt: "2026-12-21T09:00", capacity: "25" }, context);
@@ -116,7 +117,7 @@ describe("editSession before the session starts", () => {
 });
 
 describe("editSession once the session has started", () => {
-  const context = { now: START };
+  const context = { now: START, ...NO_BOOKINGS };
 
   it("still changes the coach, also when the start and capacity are not sent", () => {
     expect(editSession(session(), { coach: "Ben", startsAt: null, capacity: null }, context)).toEqual({
@@ -140,10 +141,61 @@ describe("editSession once the session has started", () => {
   });
 
   it("applies from the start time even after the session has ended", () => {
-    const afterEnd = { now: new Date(2026, 11, 21, 9, 0) };
+    const afterEnd = { now: new Date(2026, 11, 21, 9, 0), ...NO_BOOKINGS };
     expect(editSession(session(), { coach: "Ben", capacity: "21" }, afterEnd)).toEqual({
       ok: false,
       fieldErrors: { capacity: "The session has started, so its capacity can't change" },
     });
+  });
+});
+
+describe("editSession once members are booked", () => {
+  const twoBooked = { now: BEFORE_START, bookedCount: 2, hasAnyBooking: true };
+
+  it("refuses a capacity below the number booked but allows exactly that many", () => {
+    expect(editSession(session(), { coach: "Ana", capacity: "1" }, twoBooked)).toEqual({
+      ok: false,
+      fieldErrors: { capacity: "2 members are booked, so the capacity can't go below 2" },
+    });
+    expect(editSession(session(), { coach: "Ana", capacity: "2" }, twoBooked)).toEqual({ ok: true, session: session({ capacity: 2 }) });
+  });
+
+  it("refuses to move the start once the session has any booking, even a cancelled one", () => {
+    const cancelledOnly = { now: BEFORE_START, bookedCount: 0, hasAnyBooking: true };
+    expect(editSession(session(), { coach: "Ana", startsAt: "2026-12-21T09:00" }, cancelledOnly)).toEqual({
+      ok: false,
+      fieldErrors: { startsAt: "This session has bookings, so its start time can't change" },
+    });
+    expect(editSession(session(), { coach: "Ben", startsAt: "2026-12-20T18:00" }, cancelledOnly)).toEqual({
+      ok: true,
+      session: session({ coach: "Ben" }),
+    });
+  });
+
+  it("keeps a capacity below the number booked that was already stored when it is not changed", () => {
+    expect(editSession(session({ capacity: 1 }), { coach: "Ben", capacity: "1" }, twoBooked)).toEqual({
+      ok: true,
+      session: session({ capacity: 1, coach: "Ben" }),
+    });
+  });
+});
+
+describe("cancelSessionAt", () => {
+  it("marks a session cancelled at the given moment", () => {
+    const result = cancelSessionAt(session(), BEFORE_START);
+    expect(result).toEqual({ ok: true, session: session({ cancelledAt: BEFORE_START.toISOString() }) });
+    expect(result.ok && isCancelled(result.session)).toBe(true);
+    expect(isCancelled(session())).toBe(false);
+  });
+
+  it("refuses a session that is already cancelled or has started", () => {
+    expect(cancelSessionAt(session({ cancelledAt: BEFORE_START.toISOString() }), BEFORE_START)).toEqual({ ok: false, reason: "already-cancelled" });
+    expect(cancelSessionAt(session(), START)).toEqual({ ok: false, reason: "started" });
+  });
+
+  it("reads sessions stored before cancelling existed as not cancelled", () => {
+    const stored = Object.fromEntries(Object.entries(session()).filter(([key]) => key !== "cancelledAt"));
+    expect(stored).not.toHaveProperty("cancelledAt");
+    expect(isCancelled(Session.parse(stored))).toBe(false);
   });
 });
