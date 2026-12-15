@@ -1,0 +1,21 @@
+# Class packs
+
+A "Class packs" section on each member's page (`/members/<id>`): the member's credit balance, a "Sell class pack" form, and a table of their packs. No payment is taken.
+
+## Sub-features
+- Credit balance (`data-testid="credit-balance"`): total credits left across all the member's packs, e.g. "0 credits", "1 credit", "61 credits".
+- Sell: "Credits" field, any whole number 1-50 (digits only after trimming). A sale shows "Sold a pack of N credits.", resets the form, raises the balance by N and stores the pack in `class-packs.json` with `credits: N` and `creditsUsed: 0`.
+- Validation: 0, 51, "2.5", "1e2", blank (anything not digits-only in range) shows "Enter the number of credits as a whole number from 1 to 50" and stores nothing.
+- Pack list: table labelled "Class packs", oldest first, rows `data-testid="class-pack-row"` with the sale date and "<left> of <size>" (`data-testid="class-pack-remaining"`). Empty state `data-testid="class-packs-empty"`.
+- For booking (not in the UI yet): `index.ts` exports `creditBalance(memberId)`, `spendCredit(memberId)` (takes one credit from the oldest pack with credits left and returns its `packId`, or `{ ok: false, reason: "no-credits" }`) and `refundCredit(packId)`. Covered by `model.test.ts`, not by the journey.
+
+## How to get to it (user POV)
+Main nav, then Members, then click the member's name. The section is below the member details.
+
+## Driving it with Playwright
+Journey `class-packs`: adds a member with no membership, opens their page, checks 0 credits and the empty state, submits 0, 51, 2.5, 1e2 and blank (each refused, nothing stored), sells 10, 1 and 50 credits checking the balance after each, reloads and checks 61 credits, three rows "10 of 10", "1 of 1", "50 of 50", and the stored packs.
+
+## Gotchas
+- The section is composed in the route (`src/app/members/[id]/page.tsx`), not inside `MemberPage`, so `members` doesn't depend on `class-packs`. It renders after `<main>`.
+- Packs never expire yet.
+- Spending and refunding run one at a time inside the server process (a promise queue in the repository); that is enough for the single-process JSON store, not for several servers sharing a data dir.

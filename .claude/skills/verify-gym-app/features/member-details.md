@@ -1,6 +1,6 @@
 # Member details
 
-A page per member at `/members/<id>`: name, email, membership, start date, status and join date. Booking and class-pack sales will hang off it.
+A page per member at `/members/<id>`: name, email, membership, start date, status and join date. The class-packs section ([class-packs.md](class-packs.md)) sits below it; booking will hang off it too.
 
 ## Sub-features
 - Shows the membership plan, its start date and status ("Active" or "Starts <date>").
