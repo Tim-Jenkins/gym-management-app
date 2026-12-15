@@ -6,7 +6,7 @@ import { submitNewMember } from "../server/actions";
 
 const initial: AddMemberResult = { status: "idle" };
 
-export function AddMemberForm() {
+export function AddMemberForm({ today }: { readonly today: string }) {
   const [result, formAction, pending] = useActionState(submitNewMember, initial);
   const fieldErrors = result.status === "invalid" ? result.fieldErrors : {};
 
@@ -23,13 +23,19 @@ export function AddMemberForm() {
       </label>
       {fieldErrors.email !== undefined && <p role="alert">{fieldErrors.email}</p>}
       <label>
-        Plan
+        Membership
         <select name="plan" defaultValue="monthly">
+          <option value="none">No membership</option>
           <option value="monthly">Monthly</option>
           <option value="annual">Annual</option>
         </select>
       </label>
       {fieldErrors.plan !== undefined && <p role="alert">{fieldErrors.plan}</p>}
+      <label>
+        Start date
+        <input name="startsOn" type="date" defaultValue={today} aria-invalid={fieldErrors.startsOn !== undefined} />
+      </label>
+      {fieldErrors.startsOn !== undefined && <p role="alert">{fieldErrors.startsOn}</p>}
       <button type="submit" disabled={pending}>
         {pending ? "Adding…" : "Add member"}
       </button>

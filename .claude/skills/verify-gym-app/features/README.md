@@ -7,3 +7,4 @@ Every user-facing feature, from the user's point of view. One file per feature.
 | Home and navigation | [home-navigation.md](home-navigation.md) | `home-navigation` |
 | Members list | [members-list.md](members-list.md) | `members-list` |
 | Add a member | [add-member.md](add-member.md) | `add-member` |
+| Member details | [member-details.md](member-details.md) | `member-details` |
