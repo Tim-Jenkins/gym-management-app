@@ -50,12 +50,12 @@ export default {
     expect(evidence.readData("class-types").length === 1, "an invalid submission changed stored class types");
     await evidence.step("empty-name-zero-duration-fractional-capacity");
 
-    await submit(form, { name: "Yoga", duration: "abc", capacity: "-5" });
+    await submit(form, { name: "Yoga", duration: "0x10", capacity: "1e2" });
     await form.getByRole("alert").filter({ hasText: "Enter the class type's name" }).waitFor({ state: "detached" });
     await expectAlert(form, "Enter the duration as a whole number of minutes above zero");
     await expectAlert(form, "Enter the capacity as a whole number of places above zero");
-    expect(evidence.readData("class-types").length === 1, "a non-numeric duration or negative capacity changed stored class types");
-    await evidence.step("non-numeric-duration-negative-capacity");
+    expect(evidence.readData("class-types").length === 1, "a hex duration or exponent capacity changed stored class types");
+    await evidence.step("hex-duration-exponent-capacity");
 
     await submit(form, { name: "", duration: "", capacity: "" });
     await expectAlert(form, "Enter the class type's name");

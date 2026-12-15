@@ -5,7 +5,7 @@ The kinds of class the studio runs (Spin, Yoga, ...) on `/class-types`: an "Add 
 ## Sub-features
 - Empty state ("No class types yet", `data-testid="class-types-empty"`) when there are none.
 - Add: name, default duration (minutes) and default capacity. A valid submission shows "Added <name>.", resets the form, adds a row, and stores the class type with the name trimmed and both numbers stored as numbers.
-- Validation: an empty name, or a duration or capacity that is not a positive whole number (blank, zero, negative, fractional, not a number), shows an alert next to each bad field and stores nothing.
+- Validation: an empty name, or a duration or capacity that is not a positive whole number (only digits count: blank, zero, negative, fractional, "abc", "0x10", "1e2", "+30" are all rejected), shows an alert next to each bad field and stores nothing.
 - Duplicate name: compared case-insensitively after trimming. Shows `A class type called "<existing name>" already exists.` and stores nothing.
 - List: table labelled "Class types" with name, duration ("45 min") and capacity, sorted by name A to Z. Rows are `data-testid="class-type-row"`. Survives a reload because it is stored on disk (`class-types.json`).
 

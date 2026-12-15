@@ -5,7 +5,7 @@ export type ClassTypeId = z.infer<typeof ClassTypeId>;
 
 function positiveWholeNumber(message: string) {
   return z.preprocess(
-    (value) => (typeof value === "string" && value.trim() !== "" ? Number(value) : value),
+    (value) => (typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value.trim()) : value),
     z.number({ error: message }).int(message).positive(message),
   );
 }

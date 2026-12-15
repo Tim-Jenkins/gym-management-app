@@ -29,7 +29,7 @@ describe("parseNewClassType", () => {
     });
   });
 
-  it.each(["", "abc", "-5", "0", "1.5", "Infinity", null])("rejects %j as a duration or capacity", (value) => {
+  it.each(["", "abc", "-5", "0", "1.5", "Infinity", "0x10", "0b11", "1e2", "+30", "30.0", "1,000", null])("rejects %j as a duration or capacity", (value) => {
     expect(parseNewClassType({ name: "Yoga", defaultDurationMinutes: value, defaultCapacity: value })).toEqual({
       ok: false,
       fieldErrors: { defaultDurationMinutes: DURATION_ERROR, defaultCapacity: CAPACITY_ERROR },
