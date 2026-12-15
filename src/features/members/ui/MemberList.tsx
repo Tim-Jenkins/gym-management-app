@@ -1,8 +1,8 @@
-import { memberCountLabel, type Member } from "../model";
+import Link from "next/link";
+import { formatDate, memberCountLabel, membershipStatus, type Member } from "../model";
+import { planLabel } from "./planLabel";
 
-const planLabel = { monthly: "Monthly", annual: "Annual" } as const;
-
-export function MemberList({ members }: { readonly members: readonly Member[] }) {
+export function MemberList({ members, now }: { readonly members: readonly Member[]; readonly now: Date }) {
   if (members.length === 0) {
     return <p data-testid="members-empty">No members yet. Add the first one above.</p>;
   }
@@ -14,16 +14,26 @@ export function MemberList({ members }: { readonly members: readonly Member[] })
           <tr>
             <th scope="col">Name</th>
             <th scope="col">Email</th>
-            <th scope="col">Plan</th>
+            <th scope="col">Membership</th>
+            <th scope="col">Start date</th>
+            <th scope="col">Status</th>
             <th scope="col">Joined</th>
           </tr>
         </thead>
         <tbody>
           {members.map((member) => (
             <tr key={member.id} data-testid="member-row">
-              <td>{member.name}</td>
+              <td>
+                <Link href={`/members/${member.id}`}>{member.name}</Link>
+              </td>
               <td>{member.email}</td>
-              <td>{planLabel[member.plan]}</td>
+              <td data-testid="member-membership">
+                {member.membership === null ? "No membership" : planLabel[member.membership.plan]}
+              </td>
+              <td data-testid="member-start-date">
+                {member.membership === null ? "" : formatDate(member.membership.startsOn)}
+              </td>
+              <td data-testid="member-status">{membershipStatus(member, now)}</td>
               <td>{member.joinedAt.slice(0, 10)}</td>
             </tr>
           ))}

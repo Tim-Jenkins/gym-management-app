@@ -9,6 +9,7 @@ export async function submitNewMember(_previous: AddMemberResult, form: FormData
     name: form.get("name"),
     email: form.get("email"),
     plan: form.get("plan"),
+    startsOn: form.get("startsOn"),
   });
   if (!parsed.ok) return { status: "invalid", fieldErrors: parsed.fieldErrors };
   const result = await addMember(parsed.value);
