@@ -1,6 +1,6 @@
 ---
 name: kitchen
-description: "Run work through this repo's inner loop: state the intent, make the smallest change inside the guardrails, pass npm run check, prove it on the running app, have an independent verifier try to break it, then open a PR with evidence. Use for /kitchen <task>, and for any non-trivial bug fix, feature, refactor, investigation, overnight run or batch of parallel tasks in this repo."
+description: "Run work through this repo's inner loop: state the intent, make the smallest change inside the guardrails, pass npm run check, prove it on the running app, have an independent verifier try to break it, then open a PR with evidence and merge it once CI and the verifier agree. Use for /kitchen <task>, /kitchen issues <numbers>, and any non-trivial bug fix, feature, refactor, investigation, overnight run or batch of parallel tasks in this repo."
 ---
 
 # The kitchen
@@ -16,6 +16,7 @@ You are one cook in a kitchen the operator set up so the easy path is the right 
    - `playbooks/investigate.md`: a question, no code change.
    - `playbooks/overnight.md`: the operator is away; drive to done without asking.
    - `playbooks/parallel.md`: several independent tasks at once.
+   - `playbooks/issues.md`: a set of GitHub issues, built in dependency order, end to end.
 2. Copy the playbook's steps into your todo list word for word, then add your own.
 3. Write the intent in one or two sentences and the **done predicate**: what someone could observe on the running app, or in a check, that proves it's finished.
 
@@ -28,8 +29,9 @@ You are one cook in a kitchen the operator set up so the easy path is the right 
 5. **`npm run check`** until it passes.
 6. **Prove it:** `npm run verify -- run <journeys for every feature you touched>`, then `run all` before the PR. Update the feature map and journeys in the same change.
 7. **Independent check:** spawn the `verifier` subagent with the intent, the done predicate, and the base and head commits. It has not seen your reasoning, so it doesn't share your blind spots. Fix what it proves. Re-verify after any fix.
-8. **Ship:** small commits, each passing `npm run check`, on a branch, then `gh pr create` with the body below. A PR is ready only when `gh pr checks --watch` is green on its latest commit: a local pass is not enough, and every new commit needs its own green CI. Never push to main. The operator merges.
-9. **Learn:** if the operator corrected you during this task, or the verifier found a mistake you could repeat, run the `correct` skill before finishing.
+8. **Ship:** small commits, each passing `npm run check`, on a branch, then `gh pr create` with the body below. Never push to main.
+9. **Merge** by the merge rules below. The operator doesn't review PRs; they read the run report and sample what landed.
+10. **Learn:** if the operator corrected you during this task, or the verifier found a mistake you could repeat, run the `correct` skill before finishing.
 
 ## Principles
 
@@ -40,9 +42,34 @@ You are one cook in a kitchen the operator set up so the easy path is the right 
 - **Build the lever.** For repetitive edits or checks, write the script or codemod and run it; don't hand-edit twenty files.
 - **Don't block on the operator for reversible choices.** Decide, note it in the PR, keep going. Ask only for one-way doors: data loss, deleting others' work, changing a gate, anything outside this repo.
 
+## Merge rules
+
+The operator has handed merging to the kitchen. In return, a PR merges only when all of these hold, and you check each yourself rather than trusting a summary:
+
+1. The `verifier` subagent returned `VERDICT: PASS` on the PR's current head SHA.
+2. CI is green on that same head: `check`, `verify` and `gates`. GitHub enforces this; you never work around it.
+3. The branch is up to date with `main`, so what was tested is what lands. GitHub enforces this too.
+
+Then run `gh pr merge <n> --auto --squash`. GitHub merges the moment the required checks pass. Watch it land with `gh pr view <n> --json state,mergeCommit`.
+
+- **Main moved under you:** run `gh pr update-branch <n>`. If it merges cleanly and the PR's own files weren't touched on `main`, the new green CI is enough. If there was a conflict, or `main` changed code the PR calls, resolve it, then run the verifier again on the new head before merging.
+- **A PR that changes a gate** won't merge until the operator adds the `gate-change` label (see Gates). Enable auto-merge anyway: it lands by itself once they approve. Record it in the run report as waiting on the operator, and carry on with work that doesn't depend on it.
+- **Never** merge with a verifier verdict other than PASS, on a head the verifier didn't see (except the clean update case above), or by disabling, skipping or re-running a check until it flakes green.
+- After a merge, record the squash commit SHA in the run report; `git revert <sha>` undoes it.
+
+## Run report
+
+Every run that merges anything ends with a report the operator reads instead of reviewing PRs. Create it once per run with `gh issue create --label kitchen-report --title "Kitchen run <date>: <goal>"` and add to it with `gh issue comment`. It holds:
+
+- one line per merged PR: number, title, issue it closes, squash SHA, verifier verdict, journeys run;
+- anything waiting on the operator (gate changes, one-way doors) and why;
+- decisions you made without asking, with the reason;
+- anything that went wrong and what you did about it, including mistakes worth running `/correct` on;
+- how to undo: `git revert <sha>` per merged PR, newest first.
+
 ## Gates
 
-Gates are the files that decide what counts as green: lint rules and configs, `tsconfig.json`, hooks, agents, the verify harness, `scripts/`, CI and dependencies (the list is in `scripts/gates.mjs`). These rules are adapted from pstack's `autopilot-full` playbook:
+Gates are the files that decide what counts as green: lint rules and configs, `tsconfig.json`, hooks, agents, the verify harness, `scripts/`, CI and dependencies (the list is in `scripts/gates.mjs`). Gates are the one thing that still needs the operator. These rules, and the merge rules above, are adapted from pstack's `autopilot-full` playbook:
 
 - Anything that loosens a gate needs a verifier's proof that it is right, then the operator's countersign, because you are the one who wants green. Propose it in the PR and say why; CI holds the PR until the operator adds the `gate-change` label. Never add that label yourself.
 - A disabled or soft-failed check always comes out, because it stops guarding every case.
@@ -75,4 +102,4 @@ Use them for independent slices and for verification, not to split one change. E
 
 ## Reply to the operator
 
-Lead with the outcome and the done predicate's status. Then the evidence (journey results, verifier verdict, PR link), decisions you made, and anything waiting on them. No step-by-step narration.
+Lead with the outcome and the done predicate's status. Then what merged (PR links), anything waiting on them, and a link to the run report. No step-by-step narration.
