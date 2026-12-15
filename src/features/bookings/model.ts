@@ -80,6 +80,127 @@ export function withdraw(
   return { ok: true, booking: { ...booking, status, cancelledAt: now.toISOString() }, refundPackId: creditToRefund(booking, status) };
 }
 
+export const WaitlistEntryId = z.uuid().brand<"WaitlistEntryId">();
+export type WaitlistEntryId = z.infer<typeof WaitlistEntryId>;
+
+export const WaitlistStatus = z.enum(["waiting", "promoted", "removed-no-entitlement", "cleared"]);
+export type WaitlistStatus = z.infer<typeof WaitlistStatus>;
+
+export const WaitlistEntry = z.object({
+  id: WaitlistEntryId,
+  sessionId: z.uuid(),
+  memberId: z.uuid(),
+  status: WaitlistStatus,
+  joinedAt: z.iso.datetime(),
+  leftAt: z.iso.datetime().nullable(),
+});
+export type WaitlistEntry = z.infer<typeof WaitlistEntry>;
+
+export type WaitlistRefusal = "session-cancelled" | "session-started" | "already-booked" | "already-waitlisted" | "session-not-full";
+
+export function waitingFor(waitlist: readonly WaitlistEntry[], sessionId: string): WaitlistEntry[] {
+  return waitlist.filter((entry) => entry.sessionId === sessionId && entry.status === "waiting");
+}
+
+export function waitlistRefusal(
+  session: SessionFacts & { readonly id: string },
+  memberId: string,
+  bookings: readonly Booking[],
+  waitlist: readonly WaitlistEntry[],
+  now: Date,
+): WaitlistRefusal | undefined {
+  const spot = spotRefusal(session, memberId, bookings, now);
+  if (spot === undefined) return "session-not-full";
+  if (spot !== "session-full") return spot;
+  if (waitingFor(waitlist, session.id).some((entry) => entry.memberId === memberId)) return "already-waitlisted";
+  return undefined;
+}
+
+function leave(entry: WaitlistEntry, status: Exclude<WaitlistStatus, "waiting">, now: Date): WaitlistEntry {
+  return { ...entry, status, leftAt: now.toISOString() };
+}
+
+function replaceEntries(waitlist: readonly WaitlistEntry[], changed: readonly WaitlistEntry[]): WaitlistEntry[] {
+  const byId = new Map(changed.map((entry) => [entry.id, entry]));
+  return waitlist.map((entry) => byId.get(entry.id) ?? entry);
+}
+
+export function clearWaitlist(waitlist: readonly WaitlistEntry[], sessionId: string, now: Date): { readonly waitlist: WaitlistEntry[]; readonly cleared: number } {
+  const cleared = waitingFor(waitlist, sessionId).map((entry) => leave(entry, "cleared", now));
+  return { waitlist: replaceEntries(waitlist, cleared), cleared: cleared.length };
+}
+
+export type Promotion = {
+  readonly bookings: Booking[];
+  readonly waitlist: WaitlistEntry[];
+  readonly promoted: Booking[];
+  readonly removed: WaitlistEntry[];
+  readonly left: WaitlistEntry[];
+};
+
+export async function promoteFromWaitlist({
+  session,
+  bookings,
+  waitlist,
+  now,
+  claim,
+  newBookingId,
+}: {
+  readonly session: SessionFacts & { readonly id: string };
+  readonly bookings: readonly Booking[];
+  readonly waitlist: readonly WaitlistEntry[];
+  readonly now: Date;
+  readonly claim: (memberId: string) => Promise<Entitlement | undefined>;
+  readonly newBookingId: () => BookingId;
+}): Promise<Promotion> {
+  const promoted: Booking[] = [];
+  const left: WaitlistEntry[] = [];
+  const removed: WaitlistEntry[] = [];
+  const open = !session.cancelled && now < session.startsAt;
+  for (const entry of open ? waitingFor(waitlist, session.id) : []) {
+    if (bookings.some((held) => held.sessionId === session.id && held.memberId === entry.memberId && isBooked(held))) {
+      left.push(leave(entry, "promoted", now));
+      continue;
+    }
+    if (bookedCount([...bookings, ...promoted], session.id) >= session.capacity) break;
+    const entitlement = await claim(entry.memberId);
+    if (entitlement === undefined) {
+      const gone = leave(entry, "removed-no-entitlement", now);
+      left.push(gone);
+      removed.push(gone);
+      continue;
+    }
+    left.push(leave(entry, "promoted", now));
+    promoted.push(
+      Booking.parse({
+        id: newBookingId(),
+        sessionId: session.id,
+        memberId: entry.memberId,
+        entitlement,
+        status: "booked",
+        bookedAt: now.toISOString(),
+        cancelledAt: null,
+      }),
+    );
+  }
+  return { bookings: [...bookings, ...promoted], waitlist: replaceEntries(waitlist, left), promoted, removed, left };
+}
+
+export function waitlistRefusalMessage(refusal: WaitlistRefusal, memberName: string): string {
+  switch (refusal) {
+    case "session-cancelled":
+    case "session-started":
+    case "already-booked":
+      return refusalMessage(refusal, memberName);
+    case "already-waitlisted":
+      return `${memberName} is already on the waitlist.`;
+    case "session-not-full":
+      return `This session has a free spot, so book ${memberName} instead.`;
+  }
+}
+
+export const waitlistRemovalReason = "no active membership or credits when a spot opened";
+
 export const statusLabel: Record<BookingStatus, string> = {
   booked: "Booked",
   cancelled: "Cancelled",
@@ -117,6 +238,12 @@ export type CancelBookingResult =
   | { readonly status: "idle" }
   | { readonly status: "done" }
   | { readonly status: "refused"; readonly message: string };
+
+export type JoinWaitlistResult =
+  | { readonly status: "idle" }
+  | { readonly status: "joined"; readonly memberName: string; readonly position: number }
+  | { readonly status: "refused"; readonly message: string }
+  | { readonly status: "invalid"; readonly message: string };
 
 export type CancelSessionResult =
   | { readonly status: "idle" }

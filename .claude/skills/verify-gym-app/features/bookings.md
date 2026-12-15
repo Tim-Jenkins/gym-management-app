@@ -27,4 +27,4 @@ Journey `bookings`: adds Spin, Mia (monthly membership from today, plus a 1-cred
 - A booking stores which entitlement it used (`{ kind: "membership" }` or `{ kind: "credit", packId }`), never a balance; class packs own credits.
 - Booking, cancelling a booking, cancelling a session and editing a session run one at a time through a promise queue in `src/features/bookings/server/repository.ts`, so the capacity check, the already-booked check and session edits can't race each other in one server process. Sessions has its own write queue for `sessions.json` (scheduling isn't a bookings operation). Not enough for several servers sharing a data dir.
 - Membership is checked against the session's start date, so a membership that starts before the session covers it even if it hasn't started yet today.
-- Both cancel paths go through `freeSpots` in `src/features/bookings/server/operations.ts`: waitlist promotion (#12) belongs after it in `cancelBooking`.
+- Both cancel paths go through `freeSpots` in `src/features/bookings/server/operations.ts`, which promotes from the waitlist after freeing spots (see [waitlist.md](waitlist.md)).
