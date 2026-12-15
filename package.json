@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
-    "test:rules": "node --test eslint-rules/*.test.mjs",
+    "test:rules": "node --test eslint-rules/*.test.mjs .claude/hooks/*.test.mjs",
     "check:suppressions": "node scripts/check-suppressions.mjs",
     "check": "npm run typecheck && npm run lint && npm run check:suppressions && npm run test && npm run test:rules",
     "verify": "node .claude/skills/verify-gym-app/scripts/verify.mjs",
