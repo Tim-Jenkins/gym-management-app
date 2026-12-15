@@ -14,7 +14,8 @@ npm run dev                      # http://localhost:3000
 
 ## Working with Claude Code
 
-- `/kitchen <task>`: run a task through the inner loop (bug fix, feature, refactor, investigation, overnight, parallel).
+- `/kitchen <task>`: run a task through the inner loop (bug fix, feature, refactor, investigation, overnight, parallel). Agents merge their own PRs once the verifier and CI agree.
+- `/kitchen issues 7-12`: build GitHub issues end to end in dependency order. Read the `kitchen-report` issue it opens to see what landed.
 - `/correct`: turn repeated corrections into lint rules, types or tests.
 - `/maintain-verification`: keep the feature map and journeys in step with the app.
 - `/verify-gym-app`: how verification works and how to add a journey.

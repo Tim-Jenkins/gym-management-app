@@ -15,8 +15,9 @@ This is Next.js 16, which differs from what you may remember. Before using a Nex
 5. `npm run check` passes.
 6. `npm run verify -- run <journeys>` passes for every feature you touched, then `run all`.
 7. The `verifier` subagent checks the change independently.
-8. Open a PR with the evidence. Never push to main; the operator merges.
-9. If you were corrected, run the `correct` skill.
+8. Open a PR with the evidence. Never push to main.
+9. Merge it yourself once the verifier passed and CI is green on the same up-to-date head (the `kitchen` skill's merge rules). The operator reads the run report, not the PRs.
+10. If you were corrected, run the `correct` skill.
 
 ## Commands
 
@@ -58,7 +59,9 @@ Each rule is enforced by a check, not by this file. If a rule here has no enforc
 | Gates (the files in `scripts/gates.mjs`) change only with the operator's approval | CI `gates` job (fails until the operator adds the `gate-change` label; runs from `main`, so a PR can't change it), `.github/CODEOWNERS`. Locally, `.claude/hooks/protect-gates.mjs` asks before an edit, as early feedback. |
 | Journeys aren't weakened: removed or changed assertions are listed for the verifier | `npm run verify -- audit <base>` |
 | Nothing reaches main except a PR with green CI | GitHub branch protection on `main` (required checks: `check`, `verify`, `gates`) |
-| A PR is ready only when CI is green on its latest commit | CI; the `kitchen` skill waits with `gh pr checks --watch` |
+| A PR merges only with green CI on a head that is up to date with `main` | GitHub ruleset on `main` (required checks, branches up to date), merged with `gh pr merge --auto` |
+| A PR merges only after the verifier passed on that head | `kitchen` skill merge rules (not enforced by GitHub: the run report lists each verdict for the operator to sample) |
+| Gate changes merge only with the operator's `gate-change` label | CI `gates` job |
 | Commits and pushes are checked early | `.githooks/pre-commit` (`npm run check`), `.githooks/pre-push` (`verify run all`); CI reruns both, so skipping them gains nothing |
 
 ## Judgment calls (no check can enforce these)
