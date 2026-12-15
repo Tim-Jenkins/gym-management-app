@@ -34,6 +34,16 @@ export default {
     expect(evidence.readData("members").length === before + 1, "an invalid submission changed stored members");
     await evidence.step("validation-errors");
 
+    await form.getByLabel("Name").fill("A".repeat(121));
+    await form.getByLabel("Email").fill("long@example.com");
+    await form.getByRole("button", { name: "Add member" }).click();
+    await form.getByRole("alert").filter({ hasText: "Keep the name to 120 characters or fewer" }).waitFor({ timeout: 10_000 }).catch(async () => {
+      const shown = await form.getByRole("alert").allTextContents();
+      throw new Error(`expected a readable error for a 121-character name, got ${JSON.stringify(shown)}`);
+    });
+    expect(evidence.readData("members").length === before + 1, "an over-long name changed stored members");
+    await evidence.step("name-too-long");
+
     await form.getByLabel("Name").fill("Ada Again");
     await form.getByLabel("Email").fill("ada@example.com");
     await form.getByRole("button", { name: "Add member" }).click();
