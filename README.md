@@ -19,4 +19,4 @@ npm run dev                      # http://localhost:3000
 - `/maintain-verification`: keep the feature map and journeys in step with the app.
 - `/verify-gym-app`: how verification works and how to add a journey.
 
-Hooks in `.claude/settings.json` lint every edit, block finishing with failing or unverified changes, ask before anyone changes a gate, and refuse `--no-verify` and pushes to main.
+Hooks in `.claude/settings.json` lint every edit, block finishing with failing or unverified changes, ask before anyone changes a gate (by editing it or through a shell command, which puts back unapproved gate changes), and refuse `--no-verify` and pushes to main.
