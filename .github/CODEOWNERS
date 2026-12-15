@@ -1,0 +1,15 @@
+/eslint-rules/                         @Tim-Jenkins
+/eslint.config.mjs                     @Tim-Jenkins
+/tsconfig.json                         @Tim-Jenkins
+/next.config.ts                        @Tim-Jenkins
+/vitest.config.ts                      @Tim-Jenkins
+/vitest.server-only-stub.ts            @Tim-Jenkins
+/scripts/                              @Tim-Jenkins
+/.githooks/                            @Tim-Jenkins
+/.github/                              @Tim-Jenkins
+/.claude/hooks/                        @Tim-Jenkins
+/.claude/agents/                       @Tim-Jenkins
+/.claude/settings.json                 @Tim-Jenkins
+/.claude/skills/verify-gym-app/scripts/*.mjs @Tim-Jenkins
+/package.json                          @Tim-Jenkins
+/package-lock.json                     @Tim-Jenkins

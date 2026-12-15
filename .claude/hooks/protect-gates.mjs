@@ -1,6 +1,5 @@
-import { isGate } from "./gates.mjs";
+import { isGate } from "../../scripts/gates.mjs";
 import { locate, readHookInput } from "./read-input.mjs";
-
 
 const input = await readHookInput();
 const file = input.tool_input?.file_path;
@@ -13,7 +12,7 @@ process.stdout.write(
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       permissionDecision: "ask",
-      permissionDecisionReason: `${relative} is one of the kitchen's gates (lint rules, types, configs, hooks, agents, the verify harness, CI). Changing it can loosen a check, so the operator approves it. Say which gate changes and why.`,
+      permissionDecisionReason: `${relative} is one of the kitchen's gates (checks, configs, hooks, agents, the verify harness, CI, dependencies). Changing it can loosen a check, so the operator approves it. Say which gate changes and why. CI will also hold the PR until the operator adds the gate-change label.`,
     },
   }),
 );
