@@ -1,0 +1,260 @@
+import path from "node:path";
+
+function projectPath(context) {
+  return path.relative(context.cwd, context.filename).split(path.sep).join("/");
+}
+
+function featureOf(projectRelativePath) {
+  const match = /^src\/features\/([^/]+)\//.exec(projectRelativePath);
+  return match ? match[1] : null;
+}
+
+function isServerPath(projectRelativePath) {
+  return /^src\/features\/[^/]+\/server\//.test(projectRelativePath) || projectRelativePath.startsWith("src/lib/server/");
+}
+
+function hasDirective(node, directive) {
+  return node.body.some((statement) => statement.type === "ExpressionStatement" && statement.directive === directive);
+}
+
+function importSources(visit) {
+  return {
+    ImportDeclaration(node) {
+      visit(node.source);
+    },
+    ExportNamedDeclaration(node) {
+      if (node.source) visit(node.source);
+    },
+    ExportAllDeclaration(node) {
+      visit(node.source);
+    },
+    ImportExpression(node) {
+      if (node.source.type === "Literal" && typeof node.source.value === "string") visit(node.source);
+    },
+  };
+}
+
+function resolveToProjectPath(context, specifier) {
+  if (specifier.startsWith("@/")) return `src/${specifier.slice(2)}`;
+  if (specifier.startsWith(".")) {
+    const absolute = path.resolve(path.dirname(context.filename), specifier);
+    return path.relative(context.cwd, absolute).split(path.sep).join("/");
+  }
+  return null;
+}
+
+const NODE_BUILTINS = new Set(["fs", "fs/promises", "child_process", "net", "os", "path", "crypto", "worker_threads"]);
+
+function isNodeBuiltin(specifier) {
+  return specifier.startsWith("node:") || NODE_BUILTINS.has(specifier);
+}
+
+const featureBoundaries = {
+  meta: {
+    type: "problem",
+    docs: { description: "Features talk to each other only through their index.ts." },
+    messages: {
+      internals:
+        "'{{source}}' reaches into the '{{feature}}' feature's internals. Import from '@/features/{{feature}}' and export what you need from src/features/{{feature}}/index.ts.",
+      appImport:
+        "Features must not import from src/app. Move the shared code into src/lib or into a feature, and have the route import the feature.",
+    },
+    schema: [],
+  },
+  create(context) {
+    const importer = projectPath(context);
+    const importerFeature = featureOf(importer);
+    return importSources((source) => {
+      const target = resolveToProjectPath(context, source.value);
+      if (target === null) return;
+      if (importerFeature !== null && target.startsWith("src/app/")) {
+        context.report({ node: source, messageId: "appImport" });
+        return;
+      }
+      const match = /^src\/features\/([^/]+)(\/.*)?$/.exec(target);
+      if (!match) return;
+      const [, targetFeature, rest] = match;
+      if (targetFeature === importerFeature) return;
+      const isRoot = rest === undefined || rest === "/" || rest === "/index" || rest === "/index.ts";
+      if (!isRoot) context.report({ node: source, messageId: "internals", data: { source: source.value, feature: targetFeature } });
+    });
+  },
+};
+
+const clientServerBoundary = {
+  meta: {
+    type: "problem",
+    docs: { description: "Client components never pull server code into the browser bundle." },
+    messages: {
+      serverImport:
+        "'{{source}}' is server code, but this file is \"use client\". Pass the data in as props from a server component, or call a server action from server/actions.ts.",
+    },
+    schema: [],
+  },
+  create(context) {
+    let isClient = false;
+    return {
+      Program(node) {
+        isClient = hasDirective(node, "use client");
+      },
+      ...importSources((source) => {
+        if (!isClient) return;
+        const specifier = source.value;
+        const target = resolveToProjectPath(context, specifier) ?? specifier;
+        const isAction = /\/server\/actions(\.ts)?$/.test(target);
+        const isServer = specifier === "server-only" || isNodeBuiltin(specifier) || (/(^|\/)server\//.test(target) && !isAction);
+        if (isServer) context.report({ node: source, messageId: "serverImport", data: { source: specifier } });
+      }),
+    };
+  },
+};
+
+const serverFilesMarked = {
+  meta: {
+    type: "problem",
+    docs: { description: "Files in server/ folders declare that they are server-only." },
+    messages: {
+      unmarked:
+        "Files in a server/ folder must start with `import \"server-only\";` (or the \"use server\" directive for server actions), so a client import fails at build time instead of leaking.",
+    },
+    schema: [],
+  },
+  create(context) {
+    if (!isServerPath(projectPath(context))) return {};
+    return {
+      Program(node) {
+        const marked =
+          hasDirective(node, "use server") ||
+          node.body.some((statement) => statement.type === "ImportDeclaration" && statement.source.value === "server-only");
+        if (!marked) context.report({ node, messageId: "unmarked" });
+      },
+    };
+  },
+};
+
+const dataAccessInServer = {
+  meta: {
+    type: "problem",
+    docs: { description: "Filesystem, process and network access live in server/ folders." },
+    messages: {
+      outsideServer:
+        "'{{source}}' is only allowed in a server/ folder (src/features/<feature>/server/ or src/lib/server/). Put the access in that feature's server/repository.ts and call it from there.",
+    },
+    schema: [],
+  },
+  create(context) {
+    const file = projectPath(context);
+    if (!file.startsWith("src/") || isServerPath(file)) return {};
+    return importSources((source) => {
+      if (isNodeBuiltin(source.value)) context.report({ node: source, messageId: "outsideServer", data: { source: source.value } });
+    });
+  },
+};
+
+const EFFECT_HOOKS = new Set(["useEffect", "useLayoutEffect", "useInsertionEffect"]);
+
+const noUseEffect = {
+  meta: {
+    type: "problem",
+    docs: { description: "Effects are banned in product code; they need nuance agents get wrong." },
+    messages: {
+      effect:
+        "{{name}} is banned in product code. Derive the value during render, handle it in the event handler, load it in a server component, or use useActionState/useSyncExternalStore. If none fit, add a tested hook in src/lib/hooks/ and use that.",
+    },
+    schema: [],
+  },
+  create(context) {
+    const file = projectPath(context);
+    if (!file.startsWith("src/") || file.startsWith("src/lib/hooks/")) return {};
+    return {
+      ImportDeclaration(node) {
+        if (node.source.value !== "react") return;
+        for (const specifier of node.specifiers) {
+          if (specifier.type === "ImportSpecifier" && EFFECT_HOOKS.has(specifier.imported.name)) {
+            context.report({ node: specifier, messageId: "effect", data: { name: specifier.imported.name } });
+          }
+        }
+      },
+      MemberExpression(node) {
+        if (node.property.type === "Identifier" && EFFECT_HOOKS.has(node.property.name) && node.object.type === "Identifier" && node.object.name === "React") {
+          context.report({ node, messageId: "effect", data: { name: node.property.name } });
+        }
+      },
+    };
+  },
+};
+
+const TIMERS = new Set(["setTimeout", "setInterval", "requestAnimationFrame", "requestIdleCallback"]);
+
+const noImperativeTimers = {
+  meta: {
+    type: "problem",
+    docs: { description: "UI code does not schedule work with timers." },
+    messages: {
+      timer:
+        "{{name}} in UI code usually patches over an ordering problem and causes jank. Derive state during render, react in the event handler, or use useTransition/useOptimistic. Real scheduling belongs in a tested hook in src/lib/hooks/.",
+    },
+    schema: [],
+  },
+  create(context) {
+    const file = projectPath(context);
+    if (!file.startsWith("src/") || isServerPath(file) || file.startsWith("src/lib/hooks/")) return {};
+    function timerName(callee) {
+      if (callee.type === "Identifier" && TIMERS.has(callee.name)) return callee.name;
+      if (
+        callee.type === "MemberExpression" &&
+        callee.object.type === "Identifier" &&
+        (callee.object.name === "window" || callee.object.name === "globalThis") &&
+        callee.property.type === "Identifier" &&
+        TIMERS.has(callee.property.name)
+      ) {
+        return callee.property.name;
+      }
+      return null;
+    }
+    return {
+      CallExpression(node) {
+        const name = timerName(node.callee);
+        if (name) context.report({ node, messageId: "timer", data: { name } });
+      },
+    };
+  },
+};
+
+const ESLINT_DIRECTIVE = /^\s*eslint-(disable|enable)/;
+
+const noComments = {
+  meta: {
+    type: "problem",
+    docs: { description: "No comments in product code: they go stale and justify shortcuts." },
+    messages: {
+      comment:
+        "Comments are not allowed in src/. Make the code say it: a clearer name, a smaller function, a type, or a test. If it is a rule the next change must follow, encode it as a lint rule or test instead.",
+    },
+    schema: [],
+  },
+  create(context) {
+    if (!projectPath(context).startsWith("src/")) return {};
+    return {
+      Program() {
+        for (const comment of context.sourceCode.getAllComments()) {
+          if (comment.type === "Shebang" || ESLINT_DIRECTIVE.test(comment.value)) continue;
+          context.report({ loc: comment.loc, messageId: "comment" });
+        }
+      },
+    };
+  },
+};
+
+export default {
+  meta: { name: "kitchen" },
+  rules: {
+    "feature-boundaries": featureBoundaries,
+    "client-server-boundary": clientServerBoundary,
+    "server-files-marked": serverFilesMarked,
+    "data-access-in-server": dataAccessInServer,
+    "no-use-effect": noUseEffect,
+    "no-imperative-timers": noImperativeTimers,
+    "no-comments": noComments,
+  },
+};

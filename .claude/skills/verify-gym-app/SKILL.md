@@ -1,0 +1,46 @@
+---
+name: verify-gym-app
+description: "Drive the gym management web app the way a member of staff does and capture proof: launch an isolated instance, health-check it, run Playwright journeys, keep screenshots and result.json. Use before calling any change done, when reproducing a bug, or when a verifier checks someone else's work."
+---
+
+# Verify the gym app
+
+You are proving behaviour on the real running app, not trusting a test or a summary. Never call a change done until the journeys covering it pass here.
+
+## The one command
+
+```sh
+npm run verify -- run all              # every journey
+npm run verify -- run add-member       # one or more by name
+npm run verify -- list                 # what exists
+```
+
+`run` launches its own instance, checks it, drives the journeys, and cleans up even on failure. Exit code 0 means every named journey passed. Prefer it over the steps below.
+
+## Steps, when you need them separately
+
+- **Launch:** `npm run verify -- launch`. Starts `next dev` on a free port with its own data dir (`.verify/runs/<id>/data`) and build dir, so several agents can verify in parallel. Ready means `/api/health` reports this instance's data dir and `/members` has compiled. Prints the run id.
+- **Doctor:** `npm run verify -- doctor [run-id]`. Read-only. Run it first, and again after any surprise. It fails if the process died or the port is serving a different instance.
+- **Drive:** `npm run verify -- drive <journey> [run-id]`.
+- **Cleanup:** `npm run verify -- cleanup [run-id|all]`. Kills only the process group it started, deletes run state, keeps evidence.
+
+## Evidence
+
+Each drive writes `.verify/evidence/<timestamp>-<journey>/`: numbered screenshots of each step plus `result.json` (status, error, notes, browser console errors). Any console error fails the journey. Link or attach this folder when you report or open a PR. Cleanup never deletes it.
+
+Proof standards:
+- Use the real user path: the form, the button, the link. Never call internal functions or write the data file to set up the state you want to check.
+- Check the side effect as well as the screen: journeys read the instance's data through `evidence.readData(collection)`.
+- A journey that can't reach its precondition fails, and the reason goes under Gotchas in that feature's map file. Never weaken a journey to make it pass.
+
+## Feature map
+
+`features/README.md` lists every user-facing feature. Each feature file says what it is, how a user reaches it, which journey drives it, and its gotchas. When you change a feature, update its file and its journey in the same change. When you add a feature, add both. A change is covered only when every journey for the features it touches passes.
+
+## Writing a journey
+
+Add `scripts/journeys/<name>.mjs` exporting `{ description, run({ page, baseUrl, evidence }) }`. Find elements by role, label and `data-testid`, never by coordinates or CSS position. Call `evidence.step(label)` after each meaningful state, and throw an `Error` with a specific message when an expectation fails. Copy the shape of `add-member.mjs`.
+
+## Setup on a new machine
+
+`npm install`, then `npx playwright install chromium`. To use an existing Chrome instead, set `CHROME_PATH`.

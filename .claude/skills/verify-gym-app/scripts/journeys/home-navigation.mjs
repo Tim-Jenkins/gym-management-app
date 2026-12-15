@@ -1,0 +1,23 @@
+function expect(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+export default {
+  description: "Home page loads and the main nav reaches Members.",
+  async run({ page, baseUrl, evidence }) {
+    await page.goto(baseUrl);
+    await page.getByRole("heading", { level: 1, name: "Gym Management" }).waitFor();
+    await evidence.step("home");
+
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Members" }).click();
+    await page.waitForURL(`${baseUrl}/members`);
+    await page.getByRole("heading", { level: 1, name: "Members" }).waitFor();
+    await evidence.step("members-via-nav");
+
+    await page.goto(baseUrl);
+    await page.getByRole("link", { name: "your members" }).click();
+    await page.waitForURL(`${baseUrl}/members`);
+    expect(new URL(page.url()).pathname === "/members", "home link did not land on /members");
+    await evidence.step("members-via-home-link");
+  },
+};

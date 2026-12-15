@@ -1,0 +1,317 @@
+#!/usr/bin/env node
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const SKILL_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const ROOT = path.resolve(SKILL_DIR, "../../..");
+const VERIFY_DIR = path.join(ROOT, ".verify");
+const RUNS_DIR = path.join(VERIFY_DIR, "runs");
+const EVIDENCE_DIR = path.join(VERIFY_DIR, "evidence");
+const JOURNEYS_DIR = path.join(SKILL_DIR, "scripts", "journeys");
+const READY_TIMEOUT_MS = 120_000;
+
+const USAGE = `usage: npm run verify -- <command>
+
+  run <journey...|all>   launch, doctor, drive each journey, clean up (use this)
+  list                   journeys you can drive
+  launch                 start an isolated instance; prints its run id
+  doctor [run-id]        is this instance worth driving?
+  drive <journey|path.mjs> [run-id]   a path drives a scratch journey, e.g. .verify/scratch/x.mjs
+  cleanup [run-id|all]   stop instances this tool started; evidence is kept`;
+
+function log(message) {
+  process.stdout.write(`${message}\n`);
+}
+
+function fail(message) {
+  process.stderr.write(`verify: ${message}\n`);
+  process.exit(1);
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function stamp() {
+  return new Date().toISOString().replace(/[:.]/g, "-");
+}
+
+function instancePath(runId) {
+  return path.join(RUNS_DIR, runId, "instance.json");
+}
+
+function readInstance(runId) {
+  const id = runId ?? latestRunId();
+  if (!id) fail("no running instance. Start one with `npm run verify -- launch`.");
+  const file = instancePath(id);
+  if (!existsSync(file)) fail(`no instance '${id}' under .verify/runs/.`);
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+
+function latestRunId() {
+  if (!existsSync(RUNS_DIR)) return null;
+  const ids = readdirSync(RUNS_DIR).filter((id) => existsSync(instancePath(id)));
+  return ids.sort().at(-1) ?? null;
+}
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function untouchTsconfig() {
+  const file = path.join(ROOT, "tsconfig.json");
+  const config = JSON.parse(readFileSync(file, "utf8"));
+  const include = config.include.filter((entry) => !entry.includes(".verify/"));
+  if (include.length === config.include.length) return;
+  config.include = include;
+  writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+}
+
+async function health(instance) {
+  const response = await fetch(`${instance.url}/api/health`, { signal: AbortSignal.timeout(5_000) });
+  if (!response.ok) throw new Error(`health returned HTTP ${response.status}`);
+  return response.json();
+}
+
+async function launch() {
+  const runId = `${stamp()}-${process.pid}`;
+  const runDir = path.join(RUNS_DIR, runId);
+  const dataDir = path.join(runDir, "data");
+  mkdirSync(dataDir, { recursive: true });
+  const port = await freePort();
+  const instance = {
+    runId,
+    port,
+    url: `http://127.0.0.1:${port}`,
+    dataDir,
+    buildId: `verify-${runId}`,
+    log: path.join(runDir, "server.log"),
+    startedAt: new Date().toISOString(),
+  };
+  const child = spawn("npx", ["next", "dev", "--port", String(port), "--hostname", "127.0.0.1"], {
+    cwd: ROOT,
+    detached: true,
+    stdio: ["ignore", openSync(instance.log, "a"), openSync(instance.log, "a")],
+    env: {
+      ...process.env,
+      DATA_DIR: dataDir,
+      BUILD_ID: instance.buildId,
+      NEXT_DIST_DIR: path.relative(ROOT, path.join(runDir, "next")),
+      NEXT_TELEMETRY_DISABLED: "1",
+    },
+  });
+  instance.pid = child.pid;
+  writeFileSync(instancePath(runId), JSON.stringify(instance, null, 2));
+
+  const deadline = Date.now() + READY_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (!isAlive(child.pid)) fail(`server exited during startup. Log: ${instance.log}`);
+    try {
+      const body = await health(instance);
+      if (body.ok === true && body.dataDir === dataDir) {
+        const page = await fetch(`${instance.url}/members`, { signal: AbortSignal.timeout(60_000) });
+        if (!page.ok) throw new Error(`/members returned HTTP ${page.status}`);
+        untouchTsconfig();
+        child.unref();
+        log(`launched ${runId} at ${instance.url} (data: ${path.relative(ROOT, dataDir)})`);
+        return instance;
+      }
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+  cleanup(runId);
+  fail(`server not ready after ${READY_TIMEOUT_MS / 1000}s. Log: ${instance.log}`);
+}
+
+async function doctor(runId) {
+  const instance = readInstance(runId);
+  const problems = [];
+  if (!isAlive(instance.pid)) problems.push(`process ${instance.pid} is not running`);
+  try {
+    const body = await health(instance);
+    if (body.ok !== true) problems.push("health check did not report ok");
+    if (body.dataDir !== instance.dataDir) problems.push(`port ${instance.port} is serving another instance (data dir ${body.dataDir})`);
+    if (body.buildId !== instance.buildId) problems.push(`port ${instance.port} is serving build ${body.buildId}, not ${instance.buildId}`);
+  } catch (error) {
+    problems.push(`health check failed: ${error.message}`);
+  }
+  if (problems.length > 0) {
+    log(`doctor ${instance.runId}: UNHEALTHY\n- ${problems.join("\n- ")}\nlog: ${instance.log}`);
+    return false;
+  }
+  log(`doctor ${instance.runId}: healthy`);
+  return true;
+}
+
+function journeyNames() {
+  return readdirSync(JOURNEYS_DIR)
+    .filter((file) => file.endsWith(".mjs"))
+    .map((file) => file.replace(/\.mjs$/, ""))
+    .sort();
+}
+
+async function loadJourney(name) {
+  const file = name.endsWith(".mjs") ? path.resolve(name) : path.join(JOURNEYS_DIR, `${name}.mjs`);
+  if (!existsSync(file)) fail(`unknown journey '${name}'. Known: ${journeyNames().join(", ")}`);
+  return (await import(pathToFileURL(file).href)).default;
+}
+
+async function openBrowser() {
+  let chromium;
+  try {
+    ({ chromium } = await import("playwright"));
+  } catch {
+    fail("playwright is not installed. Run `npm install`.");
+  }
+  try {
+    return await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
+  } catch (error) {
+    fail(`could not start Chromium (${error.message.split("\n")[0]}). Run \`npx playwright install chromium\`, or set CHROME_PATH.`);
+  }
+}
+
+async function drive(name, runId) {
+  const instance = readInstance(runId);
+  const journey = await loadJourney(name);
+  const label = path.basename(name, ".mjs");
+  const evidenceDir = path.join(EVIDENCE_DIR, `${stamp()}-${label}`);
+  mkdirSync(evidenceDir, { recursive: true });
+  const browser = await openBrowser();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const consoleErrors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  page.on("pageerror", (error) => consoleErrors.push(error.message));
+
+  const steps = [];
+  let count = 0;
+  const evidence = {
+    async step(label) {
+      count += 1;
+      const file = `${String(count).padStart(2, "0")}-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`;
+      await page.screenshot({ path: path.join(evidenceDir, file), fullPage: true });
+      steps.push({ label, screenshot: file });
+    },
+    readData(collection) {
+      const file = path.join(instance.dataDir, `${collection}.json`);
+      return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+    },
+    note(label, value) {
+      steps.push({ label, value });
+    },
+  };
+
+  let status = "PASS";
+  let error;
+  try {
+    await journey.run({ page, baseUrl: instance.url, evidence });
+    if (consoleErrors.length > 0) throw new Error(`browser console errors: ${consoleErrors.join(" | ")}`);
+  } catch (caught) {
+    status = "FAIL";
+    error = caught instanceof Error ? caught.message : String(caught);
+    await evidence.step("failure").catch(() => {});
+  } finally {
+    await browser.close();
+  }
+  const result = { journey: name, status, error, runId: instance.runId, url: instance.url, steps, consoleErrors, finishedAt: new Date().toISOString() };
+  writeFileSync(path.join(evidenceDir, "result.json"), JSON.stringify(result, null, 2));
+  log(`${status} ${name}${error ? `: ${error}` : ""}\n  evidence: ${path.relative(ROOT, evidenceDir)}`);
+  return status === "PASS";
+}
+
+function cleanup(target) {
+  const ids = target === "all" ? (existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : []) : [target ?? latestRunId()].filter(Boolean);
+  for (const id of ids) {
+    const file = instancePath(id);
+    if (existsSync(file)) {
+      const { pid } = JSON.parse(readFileSync(file, "utf8"));
+      if (pid && isAlive(pid)) {
+        try {
+          process.kill(-pid, "SIGTERM");
+        } catch {
+          process.kill(pid, "SIGTERM");
+        }
+      }
+    }
+    rmSync(path.join(RUNS_DIR, id), { recursive: true, force: true });
+    log(`cleaned up ${id}`);
+  }
+  untouchTsconfig();
+}
+
+async function run(names) {
+  const selected = names.length === 0 || names.includes("all") ? journeyNames() : names;
+  for (const name of selected) await loadJourney(name);
+  const instance = await launch();
+  const results = [];
+  try {
+    if (!(await doctor(instance.runId))) fail("instance unhealthy before driving; see the log above.");
+    for (const name of selected) {
+      const passed = await drive(name, instance.runId);
+      results.push({ name, passed });
+      if (!passed && !(await doctor(instance.runId))) {
+        log("instance went unhealthy; stopping.");
+        break;
+      }
+    }
+  } finally {
+    cleanup(instance.runId);
+  }
+  const failed = results.filter((r) => !r.passed).map((r) => r.name);
+  const skipped = selected.filter((name) => !results.some((r) => r.name === name));
+  log(`\n${results.length - failed.length}/${selected.length} journeys passed${failed.length ? `; failed: ${failed.join(", ")}` : ""}${skipped.length ? `; not run: ${skipped.join(", ")}` : ""}`);
+  log(`evidence: ${path.relative(ROOT, EVIDENCE_DIR)}/`);
+  process.exit(failed.length === 0 && skipped.length === 0 ? 0 : 1);
+}
+
+async function list() {
+  for (const name of journeyNames()) {
+    const journey = await loadJourney(name);
+    log(`${name.padEnd(18)} ${journey.description}`);
+  }
+}
+
+const [command, ...args] = process.argv.slice(2);
+switch (command) {
+  case "run":
+    await run(args);
+    break;
+  case "list":
+    await list();
+    break;
+  case "launch":
+    await launch();
+    break;
+  case "doctor":
+    process.exit((await doctor(args[0])) ? 0 : 1);
+    break;
+  case "drive":
+    if (!args[0]) fail("name a journey. See `npm run verify -- list`.");
+    process.exit((await drive(args[0], args[1])) ? 0 : 1);
+    break;
+  case "cleanup":
+    cleanup(args[0]);
+    break;
+  default:
+    log(USAGE);
+    process.exit(command ? 1 : 0);
+}
