@@ -97,7 +97,7 @@ async function promoteWaiting(session: Session, bookings: readonly Booking[], no
       return member === undefined ? undefined : claimEntitlement(member, sessionStart);
     },
   });
-  if (result.promoted.length === 0 && result.removed.length === 0) return [];
+  if (result.left.length === 0) return [];
   try {
     await writeBookings(result.bookings);
   } catch (error) {

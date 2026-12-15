@@ -135,6 +135,7 @@ export type Promotion = {
   readonly waitlist: WaitlistEntry[];
   readonly promoted: Booking[];
   readonly removed: WaitlistEntry[];
+  readonly left: WaitlistEntry[];
 };
 
 export async function promoteFromWaitlist({
@@ -157,6 +158,10 @@ export async function promoteFromWaitlist({
   const removed: WaitlistEntry[] = [];
   const open = !session.cancelled && now < session.startsAt;
   for (const entry of open ? waitingFor(waitlist, session.id) : []) {
+    if (bookings.some((held) => held.sessionId === session.id && held.memberId === entry.memberId && isBooked(held))) {
+      left.push(leave(entry, "promoted", now));
+      continue;
+    }
     if (bookedCount([...bookings, ...promoted], session.id) >= session.capacity) break;
     const entitlement = await claim(entry.memberId);
     if (entitlement === undefined) {
@@ -178,7 +183,7 @@ export async function promoteFromWaitlist({
       }),
     );
   }
-  return { bookings: [...bookings, ...promoted], waitlist: replaceEntries(waitlist, left), promoted, removed };
+  return { bookings: [...bookings, ...promoted], waitlist: replaceEntries(waitlist, left), promoted, removed, left };
 }
 
 export function waitlistRefusalMessage(refusal: WaitlistRefusal, memberName: string): string {

@@ -252,6 +252,18 @@ describe("promotion", () => {
     expect(asked).toEqual([]);
   });
 
+  it("never books a waiting member twice when they already hold a Booked booking, and marks them promoted", async () => {
+    const bookings = [booking({ memberId: MARY }), booking({ memberId: CARL }), booking({ memberId: ADA, status: "cancelled" })];
+    const waitlist = [waiting(CARL), waiting(NELL)];
+    const { claim, asked } = entitlements({ [CARL]: credit, [NELL]: credit });
+    const raised = { ...session, capacity: 3 };
+    const result = await promoteFromWaitlist({ session: raised, bookings, waitlist, now: LATER, claim, newBookingId });
+    expect(asked).toEqual([NELL]);
+    expect(result.promoted.map((b) => b.memberId)).toEqual([NELL]);
+    expect(result.bookings.filter((b) => b.memberId === CARL && b.status === "booked")).toHaveLength(1);
+    expect(result.waitlist.map((e) => e.status)).toEqual(["promoted", "promoted"]);
+  });
+
   it("leaves other sessions' waitlists alone", async () => {
     const waitlist = [waiting(CARL, { sessionId: OTHER_SESSION_ID }), waiting(NELL)];
     const { claim } = entitlements({ [CARL]: credit, [NELL]: credit });
