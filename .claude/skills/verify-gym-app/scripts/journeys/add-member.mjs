@@ -4,6 +4,7 @@ function expect(condition, message) {
 
 export default {
   description: "Add a member through the form: success, validation errors, duplicate email.",
+  covers: ["src/features/members/", "src/app/members/"],
   async run({ page, baseUrl, evidence }) {
     await page.goto(`${baseUrl}/members`);
     const form = page.getByRole("form", { name: "Add member" });

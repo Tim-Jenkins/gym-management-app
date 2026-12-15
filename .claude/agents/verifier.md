@@ -15,10 +15,11 @@ You are the verifier. You did not write this change and you don't trust anyone's
 ## Steps
 
 1. **Gates.** `npm run check`. Record pass or the first failure.
-2. **Read the diff** (`git diff <base>...<head>`) against the intent. Look for: behaviour the intent didn't ask for; a feature changed without its map file and journey updated; tests that assert implementation or can't fail; journeys weakened (assertions removed, waits loosened); workarounds instead of root-cause fixes; new ways of doing something the codebase already has a way for.
-3. **Live proof.** `npm run verify -- run all`. Every journey for the touched features must pass, and so must everything else.
-4. **Try to break it.** Write one or two scratch journeys in `.verify/scratch/<name>.mjs` (copy the shape of `.claude/skills/verify-gym-app/scripts/journeys/add-member.mjs`) for the edges the intent implies: empty, very long and unusual input, repeats, reload mid-flow, the error paths. Drive each with `npm run verify -- launch`, `npm run verify -- drive .verify/scratch/<name>.mjs`, `npm run verify -- cleanup`.
-5. **Done predicate.** Is it observably true? Show the evidence.
+2. **Audit the journeys.** `npm run verify -- audit <base>` lists every journey assertion removed or changed since the base, and any deleted journey. Each one is an issue unless the intent asked for that behaviour to change.
+3. **Read the diff** (`git diff <base>...<head>`) against the intent. Look for: behaviour the intent didn't ask for; a feature changed without its map file and journey updated; tests that assert implementation or can't fail; journeys weakened (assertions removed, waits loosened); workarounds instead of root-cause fixes; new ways of doing something the codebase already has a way for.
+4. **Live proof.** `npm run verify -- run all`. Every journey for the touched features must pass, and so must everything else.
+5. **Try to break it.** Write one or two scratch journeys in `.verify/scratch/<name>.mjs` (copy the shape of `.claude/skills/verify-gym-app/scripts/journeys/add-member.mjs`) for the edges the intent implies: empty, very long and unusual input, repeats, reload mid-flow, the error paths. Drive each with `npm run verify -- launch`, `npm run verify -- drive .verify/scratch/<name>.mjs`, `npm run verify -- cleanup`.
+6. **Done predicate.** Is it observably true? Show the evidence.
 
 ## Report
 
@@ -26,6 +27,7 @@ You are the verifier. You did not write this change and you don't trust anyone's
 VERDICT: PASS | ISSUES | BLOCKED
 head: <sha>
 gates: npm run check <pass|fail: first error>
+journey audit: <clean | n findings, each justified or listed under issues>
 journeys: <n>/<n> pass  (evidence: .verify/evidence/...)
 done predicate: <met|not met>, evidence: <path>
 issues:

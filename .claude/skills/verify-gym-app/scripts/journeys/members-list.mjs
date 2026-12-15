@@ -13,15 +13,12 @@ async function addMember(page, { name, email, plan }) {
 
 export default {
   description: "Empty state on a fresh gym; new members list newest first and survive a reload.",
+  covers: ["src/features/members/", "src/app/members/"],
   async run({ page, baseUrl, evidence }) {
     await page.goto(`${baseUrl}/members`);
-    const existing = evidence.readData("members").length;
-    if (existing === 0) {
-      await page.getByTestId("members-empty").waitFor();
-      await evidence.step("empty-state");
-    } else {
-      evidence.note("empty state not checked: other journeys already added members", existing);
-    }
+    expect(evidence.readData("members").length === 0, "run should start this journey with an empty gym");
+    await page.getByTestId("members-empty").waitFor();
+    await evidence.step("empty-state");
 
     await addMember(page, { name: "First Member", email: "first@example.com", plan: "monthly" });
     await addMember(page, { name: "Second Member", email: "second@example.com", plan: "annual" });

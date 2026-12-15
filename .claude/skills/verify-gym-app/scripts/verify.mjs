@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { JOURNEYS_DIR, journeyNames, validateJourney } from "./coverage.mjs";
 
 const SKILL_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const ROOT = path.resolve(SKILL_DIR, "../../..");
 const VERIFY_DIR = path.join(ROOT, ".verify");
 const RUNS_DIR = path.join(VERIFY_DIR, "runs");
 const EVIDENCE_DIR = path.join(VERIFY_DIR, "evidence");
-const JOURNEYS_DIR = path.join(SKILL_DIR, "scripts", "journeys");
 const READY_TIMEOUT_MS = 120_000;
 
 const USAGE = `usage: npm run verify -- <command>
@@ -20,7 +20,10 @@ const USAGE = `usage: npm run verify -- <command>
   launch                 start an isolated instance; prints its run id
   doctor [run-id]        is this instance worth driving?
   drive <journey|path.mjs> [run-id]   a path drives a scratch journey, e.g. .verify/scratch/x.mjs
-  cleanup [run-id|all]   stop instances this tool started; evidence is kept`;
+  cleanup [run-id|all]   stop instances this tool started; evidence is kept
+  audit <base>           list journey assertions removed since <base> (for the verifier)
+
+run gives every journey an empty gym; drive keeps whatever data the instance has.`;
 
 function log(message) {
   process.stdout.write(`${message}\n`);
@@ -160,17 +163,16 @@ async function doctor(runId) {
   return true;
 }
 
-function journeyNames() {
-  return readdirSync(JOURNEYS_DIR)
-    .filter((file) => file.endsWith(".mjs"))
-    .map((file) => file.replace(/\.mjs$/, ""))
-    .sort();
-}
-
 async function loadJourney(name) {
   const file = name.endsWith(".mjs") ? path.resolve(name) : path.join(JOURNEYS_DIR, `${name}.mjs`);
   if (!existsSync(file)) fail(`unknown journey '${name}'. Known: ${journeyNames().join(", ")}`);
-  return (await import(pathToFileURL(file).href)).default;
+  const journey = (await import(pathToFileURL(file).href)).default;
+  if (name.endsWith(".mjs")) return journey;
+  try {
+    return validateJourney(name, journey);
+  } catch (error) {
+    fail(error.message);
+  }
 }
 
 async function openBrowser() {
@@ -258,6 +260,42 @@ function cleanup(target) {
   untouchTsconfig();
 }
 
+function resetData(instance) {
+  rmSync(instance.dataDir, { recursive: true, force: true });
+  mkdirSync(instance.dataDir, { recursive: true });
+}
+
+const ASSERTION = /\b(expect|waitFor|waitForURL|throw|toBe|toEqual)\b/;
+
+function audit(base) {
+  if (!base) fail("name the base commit, e.g. `npm run verify -- audit main`.");
+  const journeysPath = path.relative(ROOT, JOURNEYS_DIR);
+  const diff = spawnSync("git", ["diff", "--unified=0", base, "--", journeysPath], { cwd: ROOT, encoding: "utf8" });
+  if (diff.status !== 0) fail(`git diff failed: ${diff.stderr.trim()}`);
+  const findings = [];
+  const files = diff.stdout.split(/^diff --git /m).slice(1);
+  for (const chunk of files) {
+    const file = /^a\/(\S+)/.exec(chunk)?.[1] ?? "?";
+    if (/^deleted file mode/m.test(chunk)) {
+      findings.push(`${file}: journey deleted`);
+      continue;
+    }
+    const lines = chunk.split("\n");
+    const added = new Set(lines.filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1).trim()));
+    for (const line of lines) {
+      if (!line.startsWith("-") || line.startsWith("---")) continue;
+      const text = line.slice(1).trim();
+      if ((ASSERTION.test(text) || /^covers:/.test(text)) && !added.has(text)) findings.push(`${file}: removed or changed: ${text}`);
+    }
+  }
+  if (findings.length === 0) {
+    log(`audit: no journey assertions removed since ${base}`);
+    return true;
+  }
+  log(`audit: ${findings.length} journey assertion(s) removed or changed since ${base}. Each one needs a reason in the intent, or it is a weakened journey:\n- ${findings.join("\n- ")}`);
+  return false;
+}
+
 async function run(names) {
   const selected = names.length === 0 || names.includes("all") ? journeyNames() : names;
   for (const name of selected) await loadJourney(name);
@@ -266,6 +304,7 @@ async function run(names) {
   try {
     if (!(await doctor(instance.runId))) fail("instance unhealthy before driving; see the log above.");
     for (const name of selected) {
+      resetData(instance);
       const passed = await drive(name, instance.runId);
       results.push({ name, passed });
       if (!passed && !(await doctor(instance.runId))) {
@@ -307,6 +346,9 @@ switch (command) {
   case "drive":
     if (!args[0]) fail("name a journey. See `npm run verify -- list`.");
     process.exit((await drive(args[0], args[1])) ? 0 : 1);
+    break;
+  case "audit":
+    process.exit(audit(args[0]) ? 0 : 1);
     break;
   case "cleanup":
     cleanup(args[0]);

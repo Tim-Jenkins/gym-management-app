@@ -3,6 +3,7 @@ node_modules/
 out/
 .data/
 .verify/
+.claude/worktrees/
 *.tsbuildinfo
 next-env.d.ts
 .env*.local

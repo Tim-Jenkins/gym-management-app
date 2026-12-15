@@ -14,4 +14,4 @@ Main nav, then Members.
 Journey `members-list`: checks the empty state when the data dir is empty, adds two members through the form, reloads, and checks the newest is first with the right plan labels.
 
 ## Gotchas
-- The empty state is checked only when no earlier journey in the same run has added members. Run `npm run verify -- run members-list` alone to see it.
+- Relies on `run` giving each journey an empty gym. Driven with `drive` on an instance that already has members, it fails at the empty-state step.
