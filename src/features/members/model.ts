@@ -46,3 +46,7 @@ export function parseNewMember(input: unknown):
 export function sortByNewest(members: readonly Member[]): Member[] {
   return [...members].sort((a, b) => b.joinedAt.localeCompare(a.joinedAt));
 }
+
+export function memberCountLabel(count: number): string {
+  return count === 1 ? "1 member" : `${String(count)} members`;
+}
