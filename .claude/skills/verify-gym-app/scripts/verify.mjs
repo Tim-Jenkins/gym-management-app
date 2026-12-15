@@ -12,6 +12,7 @@ const VERIFY_DIR = path.join(ROOT, ".verify");
 const RUNS_DIR = path.join(VERIFY_DIR, "runs");
 const EVIDENCE_DIR = path.join(VERIFY_DIR, "evidence");
 const READY_TIMEOUT_MS = 120_000;
+const STOP_TIMEOUT_MS = 10_000;
 
 const USAGE = `usage: npm run verify -- <command>
 
@@ -139,7 +140,7 @@ async function launch() {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
-  cleanup(runId);
+  await cleanup(runId);
   fail(`server not ready after ${READY_TIMEOUT_MS / 1000}s. Log: ${instance.log}`);
 }
 
@@ -240,21 +241,35 @@ async function drive(name, runId) {
   return status === "PASS";
 }
 
-function cleanup(target) {
+function signalGroup(pid, signal) {
+  try {
+    process.kill(-pid, signal);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function stopGroup(pid) {
+  if (!signalGroup(pid, "SIGTERM")) {
+    if (isAlive(pid)) process.kill(pid, "SIGTERM");
+    return;
+  }
+  const deadline = Date.now() + STOP_TIMEOUT_MS;
+  while (signalGroup(pid, 0) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
+  if (signalGroup(pid, 0)) signalGroup(pid, "SIGKILL");
+  while (signalGroup(pid, 0)) await new Promise((resolve) => setTimeout(resolve, 100));
+}
+
+async function cleanup(target) {
   const ids = target === "all" ? (existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : []) : [target ?? latestRunId()].filter(Boolean);
   for (const id of ids) {
     const file = instancePath(id);
     if (existsSync(file)) {
       const { pid } = JSON.parse(readFileSync(file, "utf8"));
-      if (pid && isAlive(pid)) {
-        try {
-          process.kill(-pid, "SIGTERM");
-        } catch {
-          process.kill(pid, "SIGTERM");
-        }
-      }
+      if (pid) await stopGroup(pid);
     }
-    rmSync(path.join(RUNS_DIR, id), { recursive: true, force: true });
+    rmSync(path.join(RUNS_DIR, id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     log(`cleaned up ${id}`);
   }
   untouchTsconfig();
@@ -313,7 +328,7 @@ async function run(names) {
       }
     }
   } finally {
-    cleanup(instance.runId);
+    await cleanup(instance.runId);
   }
   const failed = results.filter((r) => !r.passed).map((r) => r.name);
   const skipped = selected.filter((name) => !results.some((r) => r.name === name));
@@ -351,7 +366,7 @@ switch (command) {
     process.exit(audit(args[0]) ? 0 : 1);
     break;
   case "cleanup":
-    cleanup(args[0]);
+    await cleanup(args[0]);
     break;
   default:
     log(USAGE);
