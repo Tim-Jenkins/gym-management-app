@@ -12,15 +12,20 @@ async function addMember(page, { name, email, plan }) {
 }
 
 export default {
-  description: "Empty state on a fresh gym; new members list newest first and survive a reload.",
+  description: "Empty state and no count on a fresh gym; new members list newest first, counted, and survive a reload.",
   covers: ["src/features/members/", "src/app/members/"],
   async run({ page, baseUrl, evidence }) {
     await page.goto(`${baseUrl}/members`);
     expect(evidence.readData("members").length === 0, "run should start this journey with an empty gym");
     await page.getByTestId("members-empty").waitFor();
+    expect((await page.getByTestId("members-count").count()) === 0, "member count shown on an empty gym");
     await evidence.step("empty-state");
 
     await addMember(page, { name: "First Member", email: "first@example.com", plan: "monthly" });
+    await page.getByTestId("members-count").waitFor();
+    const one = (await page.getByTestId("members-count").textContent())?.trim();
+    expect(one === "1 member", `expected member count "1 member", got ${JSON.stringify(one)}`);
+    await evidence.step("one-member-counted");
     await addMember(page, { name: "Second Member", email: "second@example.com", plan: "annual" });
     await page.reload();
 
@@ -31,6 +36,12 @@ export default {
     const plans = (await rows.locator("td:nth-child(3)").allTextContents()).slice(0, 2);
     expect(JSON.stringify(plans) === JSON.stringify(["Annual", "Monthly"]), `plan labels wrong: ${JSON.stringify(plans)}`);
     expect((await page.getByTestId("members-empty").count()) === 0, "empty state still visible with members");
+    const count = (await page.getByTestId("members-count").textContent())?.trim();
+    expect(count === "2 members", `expected member count "2 members", got ${JSON.stringify(count)}`);
+    const countBox = await page.getByTestId("members-count").boundingBox();
+    const tableBox = await page.getByRole("table", { name: "Members" }).boundingBox();
+    expect(countBox !== null && tableBox !== null && countBox.y + countBox.height <= tableBox.y, "member count is not above the members table");
+    evidence.note("member count after reload", count);
     evidence.note("rows after reload", names);
     await evidence.step("two-members-after-reload");
   },

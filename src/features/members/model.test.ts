@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Member, parseNewMember, sortByNewest } from "./model";
+import { Member, memberCountLabel, parseNewMember, sortByNewest } from "./model";
 
 describe("parseNewMember", () => {
   it("normalises a valid member", () => {
@@ -30,5 +30,16 @@ describe("sortByNewest", () => {
     });
     const newer = Member.parse({ ...older, id: "7f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f", name: "Newer", joinedAt: "2026-02-01T00:00:00.000Z" });
     expect(sortByNewest([older, newer]).map((m) => m.name)).toEqual(["Newer", "Older"]);
+  });
+});
+
+describe("memberCountLabel", () => {
+  it("uses the singular for one member", () => {
+    expect(memberCountLabel(1)).toBe("1 member");
+  });
+
+  it("uses the plural for more than one member", () => {
+    expect(memberCountLabel(2)).toBe("2 members");
+    expect(memberCountLabel(12)).toBe("12 members");
   });
 });
