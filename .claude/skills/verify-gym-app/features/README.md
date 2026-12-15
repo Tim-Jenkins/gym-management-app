@@ -9,4 +9,5 @@ Every user-facing feature, from the user's point of view. One file per feature.
 | Add a member | [add-member.md](add-member.md) | `add-member` |
 | Member details | [member-details.md](member-details.md) | `member-details` |
 | Class types | [class-types.md](class-types.md) | `class-types` |
+| Sessions (schedule and edit) | [sessions.md](sessions.md) | `sessions` |
 | Class packs | [class-packs.md](class-packs.md) | `class-packs` |

@@ -15,6 +15,7 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
           <a href="/">Home</a>
           <a href="/members">Members</a>
           <a href="/class-types">Class types</a>
+          <a href="/sessions">Sessions</a>
         </nav>
         {children}
       </body>
