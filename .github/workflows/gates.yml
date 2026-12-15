@@ -1,6 +1,33 @@
 name: gates
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Take the gate list and check from the base branch, not from the PR
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/gates"
+          git show "origin/${BASE_REF}:scripts/gates.mjs" > "$RUNNER_TEMP/gates/gates.mjs"
+          git show "origin/${BASE_REF}:scripts/check-gates.mjs" > "$RUNNER_TEMP/gates/check-gates.mjs"
+      - name: Gate files need the operator's gate-change label
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: node "$RUNNER_TEMP/gates/check-gates.mjs" "origin/${BASE_REF}" HEADname: gates
+
+on:
   pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
