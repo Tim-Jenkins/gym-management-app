@@ -4,9 +4,9 @@ export const GATES = [
   /^tsconfig\.json$/,
   /^(next|vitest)\.config\.ts$/,
   /^vitest\.server-only-stub\.ts$/,
-  /^scripts\/check-suppressions\.mjs$/,
+  /^scripts\//,
   /^\.githooks\//,
-  /^\.github\/workflows\//,
+  /^\.github\//,
   /^\.claude\/hooks\//,
   /^\.claude\/agents\//,
   /^\.claude\/settings\.json$/,
@@ -16,15 +16,4 @@ export const GATES = [
 
 export function isGate(relative) {
   return GATES.some((gate) => gate.test(relative));
-}
-
-const BOUNDARY_BEFORE = "(?:^|[\\s'\"=/:<>(])";
-const BOUNDARY_AFTER = "(?=$|[\\s'\"),;|&<>])";
-
-const MENTIONS = GATES.map(
-  (gate) => new RegExp(BOUNDARY_BEFORE + gate.source.replace(/^\^/, "").replace(/\$$/, BOUNDARY_AFTER), "m"),
-);
-
-export function mentionsGate(text) {
-  return MENTIONS.some((mention) => mention.test(text));
 }

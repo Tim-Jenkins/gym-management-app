@@ -24,11 +24,11 @@ You are one cook in a kitchen the operator set up so the easy path is the right 
 1. **Read first.** The feature's folder, its map file in `.claude/skills/verify-gym-app/features/`, and `git log -- <paths>` for how it got this way. Copy the nearest good example. There is one supported way to do each thing.
 2. **Prove the gap.** For a bug, a journey or unit test that fails now. For a feature, the journey you'll make pass. Write it before the fix.
 3. **Make the smallest change** that meets the intent. Delete before you add. Fix the root cause, never a guard around the symptom.
-4. **Listen to the guardrails.** When a lint or type error fires, its message names the fix: do that. Never suppress a kitchen rule, never edit a gate to get green (the hook will ask the operator, and they'll say no).
+4. **Listen to the guardrails.** When a lint or type error fires, its message names the fix: do that. Never suppress a kitchen rule, and never edit a gate to get green.
 5. **`npm run check`** until it passes.
 6. **Prove it:** `npm run verify -- run <journeys for every feature you touched>`, then `run all` before the PR. Update the feature map and journeys in the same change.
 7. **Independent check:** spawn the `verifier` subagent with the intent, the done predicate, and the base and head commits. It has not seen your reasoning, so it doesn't share your blind spots. Fix what it proves. Re-verify after any fix.
-8. **Ship:** small commits, each passing `npm run check`, on a branch, then `gh pr create` with the body below. Never push to main. The operator merges.
+8. **Ship:** small commits, each passing `npm run check`, on a branch, then `gh pr create` with the body below. A PR is ready only when `gh pr checks --watch` is green on its latest commit: a local pass is not enough, and every new commit needs its own green CI. Never push to main. The operator merges.
 9. **Learn:** if the operator corrected you during this task, or the verifier found a mistake you could repeat, run the `correct` skill before finishing.
 
 ## Principles
@@ -39,6 +39,14 @@ You are one cook in a kitchen the operator set up so the easy path is the right 
 - **Features own their code.** Other features use only a feature's `index.ts`. Server code lives in `server/`.
 - **Build the lever.** For repetitive edits or checks, write the script or codemod and run it; don't hand-edit twenty files.
 - **Don't block on the operator for reversible choices.** Decide, note it in the PR, keep going. Ask only for one-way doors: data loss, deleting others' work, changing a gate, anything outside this repo.
+
+## Gates
+
+Gates are the files that decide what counts as green: lint rules and configs, `tsconfig.json`, hooks, agents, the verify harness, `scripts/`, CI and dependencies (the list is in `scripts/gates.mjs`). These rules are adapted from pstack's `autopilot-full` playbook:
+
+- Anything that loosens a gate needs a verifier's proof that it is right, then the operator's countersign, because you are the one who wants green. Propose it in the PR and say why; CI holds the PR until the operator adds the `gate-change` label. Never add that label yourself.
+- A disabled or soft-failed check always comes out, because it stops guarding every case.
+- Never bypass an approval GitHub enforces (branch protection, required checks, required reviews).
 
 ## Subagents
 

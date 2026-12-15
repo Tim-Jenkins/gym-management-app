@@ -19,4 +19,4 @@ npm run dev                      # http://localhost:3000
 - `/maintain-verification`: keep the feature map and journeys in step with the app.
 - `/verify-gym-app`: how verification works and how to add a journey.
 
-Hooks in `.claude/settings.json` lint every edit, block finishing with failing or unverified changes, ask before anyone changes a gate (by editing it or through a shell command, which puts back unapproved gate changes), and refuse `--no-verify` and pushes to main.
+Hooks in `.claude/settings.json` give fast feedback: they lint every edit, stop Claude finishing with failing or unverified changes, and ask before it edits a gate. Enforcement lives on GitHub: branch protection on `main` requires the `check`, `verify` and `gates` CI jobs, and `gates` fails any PR that changes a gate file until the operator adds the `gate-change` label.

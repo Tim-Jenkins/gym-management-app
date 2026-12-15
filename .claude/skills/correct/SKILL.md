@@ -23,9 +23,12 @@ Gather evidence, then group it. A class counts once it has happened twice.
 2. **Types.** Make the bad state unrepresentable: branded ids, unions instead of flags, zod at the boundary.
 3. **Lint rule.** Add a rule to `eslint-rules/plugin.mjs` whose message names the file, function or pattern to use instead. Add valid and invalid cases to `plugin.test.mjs`, including the real past mistake as an invalid case. If the bad pattern is already common, fix the existing cases in the same change.
 4. **Test or journey.** For behaviour, a test that fails when the behaviour breaks and keeps passing when only internals change.
-5. **Written rule, last.** Only for judgment calls nothing can check. Add it to CLAUDE.md with an example of the mistake.
+5. **CI check.** For a rule about what may land, as opposed to what the code looks like: a script in `scripts/` run by CI, which checks the diff or the build. Agents can't edit their way past a check that runs from `main`.
+6. **Written rule, last.** Only for judgment calls nothing can check. Add it to CLAUDE.md with an example of the mistake.
 
-Editing a gate (`eslint-rules/`, `eslint.config.mjs`, `tsconfig.json`, hooks, CI) asks the operator for approval. That's expected here: say which class it fixes and show the evidence.
+Enforce rules on the code (lint, types, tests, CI), never on agent actions. Don't add hook logic that parses or polices shell commands: the shell can always find another way round, and that's how this kitchen's hooks once grew to 600 lines with holes. Hooks are for fast feedback only.
+
+Editing a gate (anything in `scripts/gates.mjs`) asks the operator, and CI holds the PR until they add the `gate-change` label. That's expected here: say which class it fixes and show the evidence.
 
 ## 3. Prove and record
 

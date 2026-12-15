@@ -275,6 +275,19 @@ async function cleanup(target) {
   untouchTsconfig();
 }
 
+const EVIDENCE_KEPT_PER_JOURNEY = 5;
+
+function pruneEvidence() {
+  if (!existsSync(EVIDENCE_DIR)) return;
+  const byJourney = new Map();
+  for (const dir of readdirSync(EVIDENCE_DIR).sort().reverse()) {
+    const journey = dir.replace(/^\d{4}-\d{2}-\d{2}T[\d-]+Z-/, "");
+    const kept = byJourney.get(journey) ?? 0;
+    if (kept < EVIDENCE_KEPT_PER_JOURNEY) byJourney.set(journey, kept + 1);
+    else rmSync(path.join(EVIDENCE_DIR, dir), { recursive: true, force: true });
+  }
+}
+
 function resetData(instance) {
   rmSync(instance.dataDir, { recursive: true, force: true });
   mkdirSync(instance.dataDir, { recursive: true });
@@ -317,8 +330,9 @@ async function run(names) {
   const instance = await launch();
   const results = [];
   try {
-    if (!(await doctor(instance.runId))) fail("instance unhealthy before driving; see the log above.");
-    for (const name of selected) {
+    const healthy = await doctor(instance.runId);
+    if (!healthy) log("instance unhealthy before driving; see the log above.");
+    for (const name of healthy ? selected : []) {
       resetData(instance);
       const passed = await drive(name, instance.runId);
       results.push({ name, passed });
@@ -329,7 +343,12 @@ async function run(names) {
     }
   } finally {
     await cleanup(instance.runId);
+    pruneEvidence();
   }
+  return finish(selected, results);
+}
+
+function finish(selected, results) {
   const failed = results.filter((r) => !r.passed).map((r) => r.name);
   const skipped = selected.filter((name) => !results.some((r) => r.name === name));
   log(`\n${results.length - failed.length}/${selected.length} journeys passed${failed.length ? `; failed: ${failed.join(", ")}` : ""}${skipped.length ? `; not run: ${skipped.join(", ")}` : ""}`);

@@ -55,13 +55,15 @@ Each rule is enforced by a check, not by this file. If a rule here has no enforc
 | No `@ts-ignore`/`@ts-expect-error`; lint suppressions need a reason; `kitchen/*` can't be suppressed | `scripts/check-suppressions.mjs` |
 | A lint error is fixed as soon as it's written | `.claude/hooks/lint-file.mjs` (after every edit) |
 | Don't finish (or let a worktree subagent finish) with failing checks, or with `src/` changes on the branch whose covering journeys haven't passed since | `.claude/hooks/stop-gate.mjs` on `Stop` and `SubagentStop`, journey `covers` |
-| Gates (lint rules, configs, hooks, agents, the verify harness, CI) change only with the operator's approval, in worktrees too | `.claude/hooks/protect-gates.mjs` |
-| Shell commands don't change gates without approval: a command that clearly writes a gate (`sed -i`, redirects, `cp`/`mv`/`rm`, inline scripts naming a gate, dependency changes) asks first; any other gate change a command makes is put back afterwards | `.claude/hooks/gate-shell.mjs` (before and after every Bash command) |
+| Gates (the files in `scripts/gates.mjs`) change only with the operator's approval | CI `gates` job (fails until the operator adds the `gate-change` label; runs from `main`, so a PR can't change it), `.github/CODEOWNERS`. Locally, `.claude/hooks/protect-gates.mjs` asks before an edit, as early feedback. |
 | Journeys aren't weakened: removed or changed assertions are listed for the verifier | `npm run verify -- audit <base>` |
-| No `--no-verify`, no pushing to main, no plain force-push | `.claude/hooks/guard-bash.mjs`, `.githooks/` |
-| Every commit passes `npm run check`; every push passes `verify run all` | `.githooks/pre-commit`, `.githooks/pre-push`, CI |
+| Nothing reaches main except a PR with green CI | GitHub branch protection on `main` (required checks: `check`, `verify`, `gates`) |
+| A PR is ready only when CI is green on its latest commit | CI; the `kitchen` skill waits with `gh pr checks --watch` |
+| Commits and pushes are checked early | `.githooks/pre-commit` (`npm run check`), `.githooks/pre-push` (`verify run all`); CI reruns both, so skipping them gains nothing |
 
 ## Judgment calls (no check can enforce these)
+
+- Enforce rules on the code, in lint, types, tests and CI. Hooks give feedback; they aren't a security boundary. Don't add hooks that parse or police shell commands.
 
 - Fix the root cause. A guard or retry around a symptom is not a fix.
 - Tests check behaviour users can observe, not internals. Delete a test that can't fail.
