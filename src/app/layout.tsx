@@ -14,6 +14,7 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
         <nav aria-label="Main">
           <a href="/">Home</a>
           <a href="/members">Members</a>
+          <a href="/class-types">Class types</a>
         </nav>
         {children}
       </body>
