@@ -211,7 +211,7 @@ async function drive(name, runId) {
     async step(label) {
       count += 1;
       const file = `${String(count).padStart(2, "0")}-${label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`;
-      await page.screenshot({ path: path.join(evidenceDir, file), fullPage: true });
+      await page.screenshot({ path: path.join(evidenceDir, file), fullPage: true, caret: "initial" });
       steps.push({ label, screenshot: file });
     },
     readData(collection) {
