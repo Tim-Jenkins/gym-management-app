@@ -10,7 +10,7 @@ const REASONS = {
 
 const OPERATORS = ["&&", "||", ";", "|", "\n", "&"];
 
-function stripHeredocs(command) {
+export function stripHeredocs(command) {
   const kept = [];
   let terminator = null;
   for (const line of command.split("\n")) {
@@ -25,7 +25,7 @@ function stripHeredocs(command) {
   return kept.join("\n");
 }
 
-function segments(command) {
+export function segments(command) {
   const result = [[]];
   let token = "";
   let started = false;
