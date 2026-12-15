@@ -3,7 +3,7 @@ function expect(condition, message) {
 }
 
 export default {
-  description: "Home page loads and the main nav reaches Members and Class types.",
+  description: "Home page loads and the main nav reaches Members, Class types and Sessions.",
   covers: ["src/app/page.tsx", "src/app/layout.tsx", "src/app/globals.css", "src/app/icon.svg"],
   async run({ page, baseUrl, evidence }) {
     await page.goto(baseUrl);
@@ -25,5 +25,10 @@ export default {
     await page.waitForURL(`${baseUrl}/class-types`);
     await page.getByRole("heading", { level: 1, name: "Class types" }).waitFor();
     await evidence.step("class-types-via-nav");
+
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Sessions" }).click();
+    await page.waitForURL(`${baseUrl}/sessions`);
+    await page.getByRole("heading", { level: 1, name: "Sessions" }).waitFor();
+    await evidence.step("sessions-via-nav");
   },
 };
