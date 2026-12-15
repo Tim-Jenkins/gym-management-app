@@ -7,7 +7,7 @@ export const MembershipPlan = z.enum(["monthly", "annual"]);
 export type MembershipPlan = z.infer<typeof MembershipPlan>;
 
 export const NewMember = z.object({
-  name: z.string().trim().min(1, "Enter the member's name").max(120),
+  name: z.string().trim().min(1, "Enter the member's name").max(120, "Keep the name to 120 characters or fewer"),
   email: z.email("Enter a valid email address").trim().toLowerCase(),
   plan: MembershipPlan,
 });

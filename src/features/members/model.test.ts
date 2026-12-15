@@ -17,6 +17,12 @@ describe("parseNewMember", () => {
     expect(Object.keys(result.fieldErrors).sort()).toEqual(["email", "name", "plan"]);
     expect(result.fieldErrors.email).toBe("Enter a valid email address");
   });
+
+  it("accepts a 120-character name and explains why a longer one is rejected", () => {
+    expect(parseNewMember({ name: "A".repeat(120), email: "a@example.com", plan: "monthly" }).ok).toBe(true);
+    const result = parseNewMember({ name: "A".repeat(121), email: "a@example.com", plan: "monthly" });
+    expect(result).toEqual({ ok: false, fieldErrors: { name: "Keep the name to 120 characters or fewer" } });
+  });
 });
 
 describe("sortByNewest", () => {
