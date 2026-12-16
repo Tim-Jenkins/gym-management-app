@@ -2,6 +2,7 @@ export { EditSessionPage } from "./EditSessionPage";
 export {
   type EditContext,
   type EditSessionResult,
+  type NewSession,
   hasStarted,
   isCancelled,
   type Session,
@@ -10,5 +11,5 @@ export {
   sessionEndsAt,
   sessionStartsAt,
 } from "./model";
-export { cancelSession, findSession, listSessions, saveSessionChanges } from "./server/repository";
+export { addSession, cancelSession, findSession, listSessions, saveSessionChanges } from "./server/repository";
 export { SessionsPage } from "./SessionsPage";

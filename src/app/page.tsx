@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { DemoDataSection } from "@/features/demo-data";
+
+export const dynamic = "force-dynamic";
 
 export default function HomePage() {
   return (
@@ -7,6 +10,7 @@ export default function HomePage() {
       <p>
         Start with <Link href="/members">your members</Link>.
       </p>
+      <DemoDataSection />
     </main>
   );
 }

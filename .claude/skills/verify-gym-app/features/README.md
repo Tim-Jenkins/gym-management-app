@@ -13,3 +13,4 @@ Every user-facing feature, from the user's point of view. One file per feature.
 | Class packs | [class-packs.md](class-packs.md) | `class-packs` |
 | Bookings (book, cancel a booking, cancel a session) | [bookings.md](bookings.md) | `bookings` |
 | Waitlist and promotion | [waitlist.md](waitlist.md) | `waitlist` |
+| Demo data | [demo-data.md](demo-data.md) | `demo-data` |
