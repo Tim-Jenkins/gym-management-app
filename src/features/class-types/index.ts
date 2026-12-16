@@ -1,3 +1,3 @@
 export { ClassTypesPage } from "./ClassTypesPage";
-export { ClassTypeId, type ClassType } from "./model";
-export { findClassType, listClassTypes } from "./server/repository";
+export { ClassTypeId, type ClassType, type NewClassType } from "./model";
+export { addClassType, findClassType, listClassTypes } from "./server/repository";
