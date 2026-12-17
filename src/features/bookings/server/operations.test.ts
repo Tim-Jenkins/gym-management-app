@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addClassType } from "@/features/class-types";
 import { addMember, getMember, type Member } from "@/features/members";
 import { addSession, type Session } from "@/features/sessions";
-import { bookMember, cancelBooking, cancelOwnBooking, changeMembershipLastDay, joinWaitlist, leaveOwnWaitlistEntry } from "./operations";
+import { bookMember, cancelBooking, cancelOwnBooking, changeMembershipLastDay, joinWaitlist, leaveOwnWaitlistEntry, previewMembershipLastDay } from "./operations";
 import { readBookings, readWaitlist } from "./repository";
 
 let dataDir = "";
@@ -99,6 +99,29 @@ describe("ending a membership", () => {
     expect(removed.ok && removed.cancelled).toEqual([]);
     expect([await statusOf(day3.id), await statusOf(day5.id), await statusOf(day8.id)]).toEqual(["cancelled", "cancelled", "cancelled"]);
     expect((await getMember(mia.id))?.membership?.lastDay).toBeNull();
+  });
+
+  it("previews, without changing anything, exactly the bookings that ending then cancels", async () => {
+    const mia = await member("Mia");
+    const onLastDay = await session("2030-03-02T19:00:00.000Z");
+    const later = await session("2030-03-10T18:00:00.000Z");
+    const kept = await book(onLastDay.id, mia);
+    const far = await book(later.id, mia);
+
+    const preview = await previewMembershipLastDay(mia.id, LAST_DAY, NOW);
+
+    expect(preview).toEqual({ ok: true, cancels: 1 });
+    expect(await statusOf(far.id)).toBe("booked");
+    expect((await getMember(mia.id))?.membership?.lastDay).toBeNull();
+    const ended = await changeMembershipLastDay(mia.id, LAST_DAY, NOW);
+    expect(ended.ok && ended.cancelled.map((booking) => booking.id)).toEqual([far.id]);
+    expect(await statusOf(kept.id)).toBe("booked");
+  });
+
+  it("refuses in the preview what ending would refuse", async () => {
+    const mia = await member("Mia");
+    expect(await previewMembershipLastDay(mia.id, "2030-02-28", NOW)).toEqual({ ok: false, reason: "before-today" });
+    expect(await previewMembershipLastDay(crypto.randomUUID(), LAST_DAY, NOW)).toEqual({ ok: false, reason: "missing-member" });
   });
 
   it("refuses a last day before today", async () => {

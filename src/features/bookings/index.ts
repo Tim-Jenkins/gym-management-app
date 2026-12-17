@@ -18,6 +18,6 @@ export {
 } from "./model";
 export { MembershipLastDaySection } from "./MembershipLastDaySection";
 export { submitSessionChanges } from "./server/actions";
-export { bookMember, cancelOwnBooking, changeMembershipLastDay, joinWaitlist, leaveOwnWaitlistEntry } from "./server/operations";
+export { bookMember, cancelOwnBooking, changeMembershipLastDay, joinWaitlist, leaveOwnWaitlistEntry, previewMembershipLastDay } from "./server/operations";
 export { readBookings, readWaitlist, storeSeedBookings } from "./server/repository";
 export { SessionBookingsSection } from "./SessionBookingsSection";

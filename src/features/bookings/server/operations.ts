@@ -1,6 +1,6 @@
 import "server-only";
 import { ClassPackId, refundCredit, spendCredit } from "@/features/class-packs";
-import { changeLastDay, getMember, hasActiveMembership, type Member, type MembershipChangeRefusal, utcDate } from "@/features/members";
+import { changeLastDay, getMember, hasActiveMembership, type Member, type MembershipChangeRefusal, setLastDay, utcDate } from "@/features/members";
 import {
   cancelSession,
   type EditSessionResult,
@@ -324,10 +324,7 @@ function cancelBookingsAfterLastDay(
   return oneChangeAtATime(async () => {
     const bookings = await readBookings();
     const sessions = await memberSessions(bookings, memberId);
-    const ended = cancelledByLastDay(bookings, memberId, lastDay, (sessionId) => {
-      const session = sessions.get(sessionId);
-      return session === undefined ? undefined : utcDate(sessionStartsAt(session));
-    })
+    const ended = endedByLastDay(bookings, sessions, memberId, lastDay)
       .map((booking) => withdraw(booking, "cancelled", now))
       .flatMap((result) => (result.ok ? [result.booking] : []));
     if (ended.length === 0) return { cancelled: [], promotedMemberIds: [] };
@@ -340,6 +337,26 @@ function cancelBookingsAfterLastDay(
     }
     return { cancelled: ended, promotedMemberIds: promoted.map((booking) => booking.memberId) };
   });
+}
+
+function endedByLastDay(bookings: readonly Booking[], sessions: ReadonlyMap<string, Session>, memberId: string, lastDay: string): Booking[] {
+  return cancelledByLastDay(bookings, memberId, lastDay, (sessionId) => {
+    const session = sessions.get(sessionId);
+    return session === undefined ? undefined : utcDate(sessionStartsAt(session));
+  });
+}
+
+export async function previewMembershipLastDay(
+  memberId: string,
+  lastDay: string,
+  now: Date,
+): Promise<{ readonly ok: true; readonly cancels: number } | { readonly ok: false; readonly reason: MembershipChangeRefusal | "missing-member" }> {
+  const member = await getMember(memberId);
+  if (member === undefined) return { ok: false, reason: "missing-member" };
+  const allowed = setLastDay(member, lastDay, utcDate(now));
+  if (!allowed.ok) return allowed;
+  const bookings = await readBookings();
+  return { ok: true, cancels: endedByLastDay(bookings, await memberSessions(bookings, memberId), memberId, lastDay).length };
 }
 
 async function memberSessions(bookings: readonly Booking[], memberId: string): Promise<Map<string, Session>> {
