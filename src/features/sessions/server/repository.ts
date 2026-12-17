@@ -40,6 +40,13 @@ export function addSession(input: NewSession, classType: ClassType): Promise<Ses
   });
 }
 
+export function storeSeedSessions(seeds: readonly Session[]): Promise<void> {
+  return oneChangeAtATime(async () => {
+    const sessions = await readCollection(COLLECTION, Session);
+    await writeCollection(COLLECTION, [...sessions, ...Session.array().parse(seeds)]);
+  });
+}
+
 export function saveSessionChanges(
   id: SessionId,
   input: SessionChangesInput,

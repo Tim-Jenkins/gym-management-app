@@ -11,5 +11,5 @@ export {
   sessionEndsAt,
   sessionStartsAt,
 } from "./model";
-export { addSession, cancelSession, findSession, listSessions, saveSessionChanges } from "./server/repository";
+export { addSession, cancelSession, findSession, listSessions, saveSessionChanges, storeSeedSessions } from "./server/repository";
 export { SessionsPage } from "./SessionsPage";
