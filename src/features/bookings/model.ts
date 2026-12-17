@@ -80,6 +80,26 @@ export function withdraw(
   return { ok: true, booking: { ...booking, status, cancelledAt: now.toISOString() }, refundPackId: creditToRefund(booking, status) };
 }
 
+export function isAfterLastDay(sessionDate: string, lastDay: string): boolean {
+  return sessionDate > lastDay;
+}
+
+export function cancelledByLastDay(
+  bookings: readonly Booking[],
+  memberId: string,
+  lastDay: string,
+  sessionDate: (sessionId: string) => string | undefined,
+): Booking[] {
+  return bookings.filter((booking) => {
+    const date = sessionDate(booking.sessionId);
+    return booking.memberId === memberId && isBooked(booking) && booking.entitlement.kind === "membership" && date !== undefined && isAfterLastDay(date, lastDay);
+  });
+}
+
+export function bookingsCountLabel(count: number): string {
+  return count === 1 ? "1 booking" : `${String(count)} bookings`;
+}
+
 export const WaitlistEntryId = z.uuid().brand<"WaitlistEntryId">();
 export type WaitlistEntryId = z.infer<typeof WaitlistEntryId>;
 
@@ -271,6 +291,11 @@ export type JoinWaitlistResult =
 export type LeaveWaitlistResult =
   | { readonly status: "idle" }
   | { readonly status: "left" }
+  | { readonly status: "refused"; readonly message: string };
+
+export type MembershipLastDayResult =
+  | { readonly status: "idle" }
+  | { readonly status: "done"; readonly lastDay: string | null; readonly message: string }
   | { readonly status: "refused"; readonly message: string };
 
 export type CancelSessionResult =

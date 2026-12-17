@@ -1,12 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatDate, membershipStatus } from "./model";
+import type { ReactNode } from "react";
+import { currentMembership, formatDate, membershipStatus, utcDate } from "./model";
 import { getMember } from "./server/repository";
 import { planLabel } from "./ui/planLabel";
+import { StartMembershipForm } from "./ui/StartMembershipForm";
+import { SwitchPlanForm } from "./ui/SwitchPlanForm";
 
-export async function MemberPage({ id }: { readonly id: string }) {
+export async function MemberPage({ id, endMembership }: { readonly id: string; readonly endMembership: ReactNode }) {
   const member = await getMember(id);
   if (member === undefined) notFound();
+  const now = new Date();
+  const today = utcDate(now);
+  const current = currentMembership(member, today);
   return (
     <main>
       <p>
@@ -24,11 +30,28 @@ export async function MemberPage({ id }: { readonly id: string }) {
             <dd data-testid="member-start-date">{formatDate(member.membership.startsOn)}</dd>
           </>
         )}
+        {member.membership !== null && member.membership.lastDay !== null && (
+          <>
+            <dt>Last day</dt>
+            <dd data-testid="member-last-day">{formatDate(member.membership.lastDay)}</dd>
+          </>
+        )}
         <dt>Status</dt>
-        <dd data-testid="member-status">{membershipStatus(member, new Date())}</dd>
+        <dd data-testid="member-status">{membershipStatus(member, now)}</dd>
         <dt>Joined</dt>
         <dd>{formatDate(member.joinedAt.slice(0, 10))}</dd>
       </dl>
+      <section aria-labelledby="membership-heading">
+        <h2 id="membership-heading">Membership</h2>
+        {current === null ? (
+          <StartMembershipForm memberId={member.id} today={today} />
+        ) : (
+          <>
+            <SwitchPlanForm memberId={member.id} to={current.plan === "monthly" ? "annual" : "monthly"} />
+            {endMembership}
+          </>
+        )}
+      </section>
     </main>
   );
 }
