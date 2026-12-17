@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { creditBalance } from "@/features/class-packs";
 import { listClassTypes } from "@/features/class-types";
 import { addMember, listMembers } from "@/features/members";
 import { listSessions } from "@/features/sessions";
@@ -23,9 +24,13 @@ afterEach(async () => {
 });
 
 describe("loadDemoDataIntoEmptyGym", () => {
-  it("fills an empty gym with 12 members, 5 class types and 24 sessions", async () => {
+  it("fills an empty gym with 12 members, 5 class types and 37 sessions, class packs and a membership with a last day", async () => {
     const result = await loadDemoDataIntoEmptyGym(new Date());
-    expect(result).toEqual({ ok: true, loaded: { members: 12, classTypes: 5, sessions: 24 } });
+    expect(result).toEqual({ ok: true, loaded: { members: 12, classTypes: 5, sessions: 37 } });
+    const members = await listMembers();
+    expect(members.filter((member) => member.membership?.lastDay !== null && member.membership?.lastDay !== undefined)).toHaveLength(1);
+    const balances = await Promise.all(members.filter((member) => member.membership === null).map((member) => creditBalance(member.id)));
+    expect(balances).toContain(1);
   });
 
   it("loads once when asked twice at the same moment", async () => {
@@ -33,7 +38,7 @@ describe("loadDemoDataIntoEmptyGym", () => {
     expect(results.filter((result) => result.ok)).toHaveLength(1);
     expect((await listMembers()).length).toBe(12);
     expect((await listClassTypes()).length).toBe(5);
-    expect((await listSessions()).length).toBe(24);
+    expect((await listSessions()).length).toBe(37);
   });
 
   it("keeps members added while demo data is loading its members", async () => {
