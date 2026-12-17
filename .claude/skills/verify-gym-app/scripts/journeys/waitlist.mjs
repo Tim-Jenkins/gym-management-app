@@ -197,7 +197,7 @@ async function removeAndWait(page, memberName, expected) {
 
 export default {
   description:
-    "Waitlist: join only a full session (not when booked or already waiting, no credit used), shown in join order with positions; cancelling a booking promotes the first member on their entitlement at that moment, skipping (and removing) anyone without one; raising capacity promotes one member per new spot; a member promoted inside the cutoff who cancels is Late-cancelled; no promotion once started; cancelling a session clears the waitlist; staff can remove a waiting member (positions close up, nothing refunded, promotion skips them) but not one already promoted or cleared.",
+    "Waitlist: join only a full session (not when booked or already waiting, no credit used), shown in join order with positions; cancelling a booking promotes the first member on their entitlement at that moment, skipping (and removing) anyone without one; raising capacity promotes one member per new spot; a member promoted inside the cutoff who cancels is Late-cancelled; once started a stale cancel is refused and no one is promoted; cancelling a session clears the waitlist; staff can remove a waiting member (positions close up, nothing refunded, promotion skips them) but not one already promoted or cleared.",
   covers: ["src/features/bookings/", "src/app/(staff-portal)/sessions/[id]/"],
   async run({ page, baseUrl, evidence }) {
     const today = new Date().toISOString().slice(0, 10);
@@ -394,16 +394,21 @@ export default {
     await evidence.step("cleared-member-cannot-be-removed");
     await staff.close();
 
+    await openSession(page, baseUrl, soon);
     const waitMs = soonStart.getTime() - Date.now() + 2_000;
     evidence.note("waiting for the soon session to start (ms)", waitMs);
     if (waitMs > 0) await page.waitForTimeout(waitMs);
+    const staleCancel = page.getByRole("form", { name: "Cancel Mia Lee's booking" });
+    await staleCancel.getByRole("button", { name: "Cancel booking" }).click();
+    await expectAlert(staleCancel, "Mia Lee's session has already started, so the booking can't be cancelled.");
     await openSession(page, baseUrl, soon);
     await page.getByTestId("booking-closed").filter({ hasText: "This session has started" }).waitFor();
     expect((await page.getByRole("form", { name: "Add to waitlist" }).count()) === 0, "a started session still offers the waitlist form");
-    await cancelBookingAndWait(page, "Mia Lee", "Late-cancelled");
-    await expectBookedCount(page, "0 of 1 booked");
+    expect((await page.getByRole("button", { name: "Cancel booking" }).count()) === 0, "a started session still offers Cancel booking");
+    await expectBookedCount(page, "1 of 1 booked");
     await expectWaitlist(page, ["1. Pam Roy"]);
+    expect(storedBookings(evidence, soon).every((b) => b.status === "booked"), `a booking changed after the session started: ${JSON.stringify(storedBookings(evidence, soon))}`);
     expect(!storedBookings(evidence, soon).some((b) => b.memberId === pam.id), "Pam was promoted after the session started");
-    await evidence.step("no-promotion-once-started");
+    await evidence.step("no-cancel-or-promotion-once-started");
   },
 };

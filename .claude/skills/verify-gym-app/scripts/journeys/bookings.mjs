@@ -132,7 +132,7 @@ function storedBookings(evidence, session) {
 
 export default {
   description:
-    "Bookings: book on a membership or a credit, refuse with no entitlement / already booked / full / cancelled / started, cancel before the cutoff (credit back) and after it (credit forfeited), cancel a session (every booking cancelled, credits back), and session edits limited by bookings.",
+    "Bookings: book on a membership or a credit, refuse with no entitlement / already booked / full / cancelled / started, cancel before the cutoff (credit back) and after it (credit forfeited), refuse a cancel once the session has started, cancel a session (every booking cancelled, credits back), and session edits limited by bookings.",
   covers: ["src/features/bookings/", "src/app/(staff-portal)/sessions/[id]/"],
   async run({ page, baseUrl, evidence }) {
     const today = new Date().toISOString().slice(0, 10);
@@ -150,6 +150,9 @@ export default {
     const soonPage = await page.context().newPage();
     await openSession(soonPage, baseUrl, soon);
     await soonPage.getByRole("form", { name: "Book member" }).waitFor();
+    const miaOnSoon = await book(soonPage, "Mia Lee");
+    await miaOnSoon.getByRole("status").filter({ hasText: "Booked Mia Lee on their membership." }).waitFor();
+    await soonPage.getByRole("form", { name: "Cancel Mia Lee's booking" }).waitFor();
     await evidence.step("set-up-members-and-sessions");
 
     await openSession(page, baseUrl, early);
@@ -299,11 +302,17 @@ export default {
     const waitMs = soonStart.getTime() - Date.now() + 2_000;
     evidence.note("waiting for the soon session to start (ms)", waitMs);
     if (waitMs > 0) await page.waitForTimeout(waitMs);
-    const startedForm = await book(soonPage, "Mia Lee");
+    const staleCancel = soonPage.getByRole("form", { name: "Cancel Mia Lee's booking" });
+    await staleCancel.getByRole("button", { name: "Cancel booking" }).click();
+    await expectAlert(staleCancel, "Mia Lee's session has already started, so the booking can't be cancelled.");
+    expect(storedBookings(evidence, soon).every((b) => b.status === "booked"), `staff cancelled a booking on a session that has started: ${JSON.stringify(storedBookings(evidence, soon))}`);
+    await evidence.step("cancel-refused-once-started");
+    const startedForm = await book(soonPage, "Dan Ng");
     await expectAlert(startedForm, "This session has started, so no one can be booked into it.");
-    expect(storedBookings(evidence, soon).length === 0, "a member was booked into a session that has started");
+    expect(!storedBookings(evidence, soon).some((b) => b.memberId === dan.id), "a member was booked into a session that has started");
     await openSession(soonPage, baseUrl, soon);
     await soonPage.getByTestId("booking-closed").filter({ hasText: "This session has started" }).waitFor();
+    expect((await soonPage.getByRole("button", { name: "Cancel booking" }).count()) === 0, "a started session still offers Cancel booking");
     await soonPage.close();
     await evidence.step("booking-refused-once-started");
   },

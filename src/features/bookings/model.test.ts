@@ -13,6 +13,10 @@ import {
   hasAnyBooking,
   leaveWaitlist,
   leaveWaitlistRefusalMessage,
+  cancellationRefusal,
+  cancellationRefusalMessage,
+  memberBookings,
+  memberCancellationRefusal,
   memberPlace,
   promoteFromWaitlist,
   refusalMessage,
@@ -402,5 +406,76 @@ describe("memberPlace", () => {
   it("offers nothing on a cancelled or started session", () => {
     expect(memberPlace({ ...session, cancelled: true }, me, [], [], now).offer).toBe("none");
     expect(memberPlace(session, me, [], [], session.startsAt).offer).toBe("none");
+  });
+});
+
+describe("a member's own bookings", () => {
+  const NOW = new Date(2026, 11, 18, 12, 0);
+  const later = { id: SESSION_ID, startsAt: START, capacity: 1, cancelled: false };
+  const earlier = { id: OTHER_SESSION_ID, startsAt: new Date(2026, 11, 19, 9, 0), capacity: 1, cancelled: false };
+  const started = { id: "9f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f", startsAt: new Date(2026, 11, 17, 9, 0), capacity: 5, cancelled: false };
+  const sessions = [later, earlier, started];
+  const entry = (memberId: string, sessionId: string, status: WaitlistEntry["status"] = "waiting") =>
+    WaitlistEntry.parse({ id: crypto.randomUUID(), sessionId, memberId, status, joinedAt: BOOKED_AT.toISOString(), leftAt: null });
+
+  it("splits upcoming bookings, waitlist places with position, and past or cancelled bookings, never another member's", () => {
+    const upcomingLater = booking({ sessionId: later.id });
+    const upcomingEarlier = booking({ sessionId: earlier.id });
+    const cancelled = booking({ sessionId: later.id, status: "cancelled", cancelledAt: BOOKED_AT.toISOString() });
+    const attended = booking({ sessionId: started.id });
+    const lateCancelled = booking({ sessionId: started.id, status: "late-cancelled", cancelledAt: BOOKED_AT.toISOString() });
+    const adas = booking({ sessionId: earlier.id, memberId: ADA });
+    const adaFirst = entry(ADA, later.id);
+    const maryWaiting = entry(MARY, later.id);
+    const maryLeft = entry(MARY, earlier.id, "left");
+    const maryOnStarted = entry(MARY, started.id);
+
+    const mine = memberBookings(MARY, sessions, [upcomingLater, upcomingEarlier, cancelled, attended, lateCancelled, adas], [adaFirst, maryWaiting, maryLeft, maryOnStarted], NOW);
+
+    expect(mine.upcoming.map(({ booking: held }) => held.id)).toEqual([upcomingEarlier.id, upcomingLater.id]);
+    expect(mine.waiting.map(({ entry: place, position }) => [place.id, position])).toEqual([[maryWaiting.id, 2]]);
+    expect(mine.past.map(({ booking: held }) => held.id)).toEqual([cancelled.id, attended.id, lateCancelled.id]);
+  });
+
+  it("treats a booking as past once its session starts or is cancelled", () => {
+    const onCancelled = booking({ sessionId: earlier.id });
+    const mine = memberBookings(MARY, [{ ...earlier, cancelled: true }], [onCancelled], [], NOW);
+    expect(mine.upcoming).toEqual([]);
+    expect(mine.past.map(({ booking: held }) => held.id)).toEqual([onCancelled.id]);
+    expect(memberBookings(MARY, [earlier], [onCancelled], [], earlier.startsAt).past).toHaveLength(1);
+  });
+});
+
+describe("cancelling a booking, for staff and members alike", () => {
+  it("is possible only while the booking is Booked and the session has not started", () => {
+    expect(cancellationRefusal(booking(), START, new Date(START.getTime() - 1))).toBeUndefined();
+    expect(cancellationRefusal(booking(), START, START)).toBe("session-started");
+    expect(cancellationRefusal(booking({ status: "late-cancelled", cancelledAt: BOOKED_AT.toISOString() }), START, BOOKED_AT)).toBe("not-booked");
+  });
+
+  it("tells staff whose session has started", () => {
+    expect(cancellationRefusalMessage("session-started", "Mia Lee")).toBe("Mia Lee's session has already started, so the booking can't be cancelled.");
+    expect(cancellationRefusalMessage("not-booked", "Mia Lee")).toBe("This booking is already cancelled.");
+  });
+});
+
+describe("a member cancelling a booking", () => {
+  it("refuses another member's booking whatever else is true", () => {
+    expect(memberCancellationRefusal(booking({ memberId: ADA }), MARY, START, BOOKED_AT, true)).toBe("not-yours");
+  });
+
+  it("refuses a booking that is no longer booked", () => {
+    expect(memberCancellationRefusal(booking({ status: "cancelled", cancelledAt: BOOKED_AT.toISOString() }), MARY, START, BOOKED_AT, false)).toBe("not-booked");
+  });
+
+  it("refuses once the session has started, even with a late confirmation", () => {
+    expect(memberCancellationRefusal(booking(), MARY, START, START, true)).toBe("session-started");
+    expect(memberCancellationRefusal(booking(), MARY, START, new Date(START.getTime() - 1), true)).toBeUndefined();
+  });
+
+  it("asks to confirm only once the cutoff has passed, by the clock it is given", () => {
+    expect(memberCancellationRefusal(booking(), MARY, START, JUST_BEFORE_CUTOFF, false)).toBeUndefined();
+    expect(memberCancellationRefusal(booking(), MARY, START, CUTOFF, false)).toBe("needs-late-confirmation");
+    expect(memberCancellationRefusal(booking(), MARY, START, CUTOFF, true)).toBeUndefined();
   });
 });

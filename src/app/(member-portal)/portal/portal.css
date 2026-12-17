@@ -13,3 +13,9 @@ button { font: inherit; min-height: 44px; padding: 8px 16px; }
 .schedule h2 { margin: 0 0 4px; font-size: 1.15rem; }
 .schedule p { margin: 4px 0; }
 .schedule form button { width: 100%; margin-top: 8px; }
+.bookings-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.bookings-list > li { border: 1px solid #ccc; border-radius: 8px; padding: 12px; }
+.bookings-list h3 { margin: 0 0 4px; font-size: 1.15rem; }
+.bookings-list p { margin: 4px 0; }
+.bookings-list form button { width: 100%; margin-top: 8px; }
+.bookings-list form a { display: flex; align-items: center; justify-content: center; min-height: 44px; }

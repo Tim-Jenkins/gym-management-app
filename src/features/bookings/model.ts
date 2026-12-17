@@ -175,6 +175,79 @@ export function memberPlace(
   };
 }
 
+export type MemberBookings<S extends SessionFacts & { readonly id: string }> = {
+  readonly upcoming: readonly { readonly booking: Booking; readonly session: S }[];
+  readonly waiting: readonly { readonly entry: WaitlistEntry; readonly session: S; readonly position: number }[];
+  readonly past: readonly { readonly booking: Booking; readonly session: S }[];
+};
+
+function isOpen(session: SessionFacts, now: Date): boolean {
+  return !session.cancelled && now < session.startsAt;
+}
+
+function byStart<T extends { readonly session: SessionFacts }>(a: T, b: T): number {
+  return a.session.startsAt.getTime() - b.session.startsAt.getTime();
+}
+
+export function memberBookings<S extends SessionFacts & { readonly id: string }>(
+  memberId: string,
+  sessions: readonly S[],
+  bookings: readonly Booking[],
+  waitlist: readonly WaitlistEntry[],
+  now: Date,
+): MemberBookings<S> {
+  const sessionsById = new Map(sessions.map((session) => [session.id, session]));
+  const withSession = (booking: Booking) => {
+    const session = sessionsById.get(booking.sessionId);
+    return session === undefined ? [] : [{ booking, session }];
+  };
+  const own = bookings.filter((booking) => booking.memberId === memberId).flatMap(withSession);
+  const upcoming = own.filter(({ booking, session }) => isBooked(booking) && isOpen(session, now));
+  const waiting = waitlist.flatMap((entry) => {
+    const session = sessionsById.get(entry.sessionId);
+    if (entry.memberId !== memberId || entry.status !== "waiting" || session === undefined || !isOpen(session, now)) return [];
+    return [{ entry, session, position: waitingFor(waitlist, session.id).findIndex((candidate) => candidate.id === entry.id) + 1 }];
+  });
+  return {
+    upcoming: upcoming.sort(byStart),
+    waiting: waiting.sort(byStart),
+    past: own.filter((held) => !upcoming.includes(held)).sort((a, b) => byStart(b, a)),
+  };
+}
+
+export type CancellationRefusal = "not-booked" | "session-started";
+
+export function cancellationRefusal(booking: Booking, sessionStart: Date, now: Date): CancellationRefusal | undefined {
+  if (!isBooked(booking)) return "not-booked";
+  if (now >= sessionStart) return "session-started";
+  return undefined;
+}
+
+export function cancellationRefusalMessage(refusal: CancellationRefusal, memberName: string): string {
+  switch (refusal) {
+    case "not-booked":
+      return "This booking is already cancelled.";
+    case "session-started":
+      return `${memberName}'s session has already started, so the booking can't be cancelled.`;
+  }
+}
+
+export type MemberCancellationRefusal = "not-yours" | CancellationRefusal | "needs-late-confirmation";
+
+export function memberCancellationRefusal(
+  booking: Booking,
+  memberId: string,
+  sessionStart: Date,
+  now: Date,
+  lateConfirmed: boolean,
+): MemberCancellationRefusal | undefined {
+  if (booking.memberId !== memberId) return "not-yours";
+  const refusal = cancellationRefusal(booking, sessionStart, now);
+  if (refusal !== undefined) return refusal;
+  if (cancellationStatus(sessionStart, now) === "late-cancelled" && !lateConfirmed) return "needs-late-confirmation";
+  return undefined;
+}
+
 export function clearWaitlist(waitlist: readonly WaitlistEntry[], sessionId: string, now: Date): { readonly waitlist: WaitlistEntry[]; readonly cleared: number } {
   const cleared = waitingFor(waitlist, sessionId).map((entry) => leave(entry, "cleared", now));
   return { waitlist: replaceEntries(waitlist, cleared), cleared: cleared.length };
