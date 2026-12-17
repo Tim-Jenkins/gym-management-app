@@ -2,16 +2,20 @@ import "server-only";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
-import { createChangeQueue } from "./change-queue";
+import { type ChangeQueue, createChangeQueue } from "./change-queue";
 import { readEnv } from "./env";
 
 export type Collection<T> = { readonly name: string; readonly schema: z.ZodType<T> };
 
-export type Writer = {
+export type Reader = {
+  read<T>(collection: Collection<T>): Promise<T[]>;
+};
+
+export type Writer = Reader & {
   write<T>(collection: Collection<T>, items: readonly T[]): Promise<void>;
 };
 
-export type Store = {
+export type Store = Reader & {
   change<R>(apply: (writer: Writer) => Promise<R>): Promise<R>;
 };
 
@@ -27,7 +31,7 @@ function isMissingFile(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-export async function readCollection<T>({ name, schema }: Collection<T>): Promise<T[]> {
+async function readCollection<T>({ name, schema }: Collection<T>): Promise<T[]> {
   try {
     const raw: unknown = JSON.parse(await readFile(storePath(name), "utf8"));
     return schema.array().parse(raw);
@@ -51,15 +55,49 @@ export class WriteOutsideChangeError extends Error {
   }
 }
 
-export function createStore(): Store {
-  const oneChangeAtATime = createChangeQueue();
+export class WriteWithoutReadError extends Error {
+  constructor(name: string) {
+    super(`Wrote to "${name}" without reading it in the same change. Read it with writer.read(...) inside change(), and build the new items from that read, so no write is based on stale data.`);
+  }
+}
+
+export class ForeignCollectionError extends Error {
+  constructor(name: string) {
+    super(`This store doesn't own "${name}". Pass the collection to createStore([...]) in the repository that owns it, and change it through that store.`);
+  }
+}
+
+const queues = new Map<string, ChangeQueue>();
+
+function queueFor(name: string): ChangeQueue {
+  const existing = queues.get(name);
+  if (existing !== undefined) return existing;
+  const created = createChangeQueue();
+  queues.set(name, created);
+  return created;
+}
+
+function oneChangeAtATime<R>(names: readonly string[], change: () => Promise<R>): Promise<R> {
+  return [...names].sort().reduceRight<() => Promise<R>>((inner, name) => () => queueFor(name)(inner), change)();
+}
+
+export function createStore(collections: readonly Collection<unknown>[]): Store {
+  const owned = new Set(collections.map(({ name }) => name));
   return {
+    read: readCollection,
     change<R>(apply: (writer: Writer) => Promise<R>): Promise<R> {
-      return oneChangeAtATime(async () => {
+      return oneChangeAtATime([...owned], async () => {
         let open = true;
+        const readInThisChange = new Set<string>();
         const writer: Writer = {
+          async read(target) {
+            if (owned.has(target.name)) readInThisChange.add(target.name);
+            return readCollection(target);
+          },
           async write({ name }, items) {
             if (!open) throw new WriteOutsideChangeError(name);
+            if (!owned.has(name)) throw new ForeignCollectionError(name);
+            if (!readInThisChange.has(name)) throw new WriteWithoutReadError(name);
             await writeCollection(name, items);
           },
         };

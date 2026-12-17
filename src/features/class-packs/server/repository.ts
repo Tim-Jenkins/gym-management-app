@@ -1,13 +1,13 @@
 import "server-only";
-import { collection, createStore, readCollection } from "@/lib/server/json-store";
+import { collection, createStore, type Reader } from "@/lib/server/json-store";
 import { ClassPack, ClassPackId, type NewClassPack, oldestFirst, refundCreditTo, spendOldestCredit, totalRemainingCredits } from "../model";
 
 const CLASS_PACKS = collection("class-packs", ClassPack);
 
-const store = createStore();
+const store = createStore([CLASS_PACKS]);
 
-async function readPacks(): Promise<ClassPack[]> {
-  return readCollection(CLASS_PACKS);
+async function readPacks(from: Reader = store): Promise<ClassPack[]> {
+  return from.read(CLASS_PACKS);
 }
 
 export async function listClassPacks(memberId: string): Promise<ClassPack[]> {
@@ -27,14 +27,14 @@ export function sellClassPack(memberId: string, input: NewClassPack): Promise<Cl
       creditsUsed: 0,
       soldAt: new Date().toISOString(),
     });
-    await writer.write(CLASS_PACKS, [...(await readPacks()), pack]);
+    await writer.write(CLASS_PACKS, [...(await readPacks(writer)), pack]);
     return pack;
   });
 }
 
 export function storeSeedClassPacks(seeds: readonly ClassPack[]): Promise<void> {
   return store.change(async (writer) => {
-    await writer.write(CLASS_PACKS, [...(await readPacks()), ...ClassPack.array().parse(seeds)]);
+    await writer.write(CLASS_PACKS, [...(await readPacks(writer)), ...ClassPack.array().parse(seeds)]);
   });
 }
 
@@ -42,7 +42,7 @@ export function spendCredit(
   memberId: string,
 ): Promise<{ readonly ok: true; readonly packId: ClassPackId } | { readonly ok: false; readonly reason: "no-credits" }> {
   return store.change(async (writer) => {
-    const result = spendOldestCredit(await readPacks(), memberId);
+    const result = spendOldestCredit(await readPacks(writer), memberId);
     if (!result.ok) return result;
     await writer.write(CLASS_PACKS, result.packs);
     return { ok: true, packId: result.packId };
@@ -53,7 +53,7 @@ export function refundCredit(
   packId: ClassPackId,
 ): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: "unknown-pack" | "nothing-to-refund" }> {
   return store.change(async (writer) => {
-    const result = refundCreditTo(await readPacks(), packId);
+    const result = refundCreditTo(await readPacks(writer), packId);
     if (!result.ok) return result;
     await writer.write(CLASS_PACKS, result.packs);
     return { ok: true };

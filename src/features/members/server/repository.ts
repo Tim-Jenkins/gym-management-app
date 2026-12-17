@@ -1,5 +1,5 @@
 import "server-only";
-import { collection, createStore, readCollection, type Writer } from "@/lib/server/json-store";
+import { collection, createStore, type Reader, type Writer } from "@/lib/server/json-store";
 import {
   Member,
   MemberId,
@@ -18,10 +18,10 @@ import {
 
 const MEMBERS = collection("members", StoredMember);
 
-const store = createStore();
+const store = createStore([MEMBERS]);
 
-async function readMembers(): Promise<Member[]> {
-  return readCollection(MEMBERS);
+async function readMembers(from: Reader = store): Promise<Member[]> {
+  return from.read(MEMBERS);
 }
 
 export async function listMembers(): Promise<Member[]> {
@@ -36,7 +36,7 @@ export function addMember(
   input: NewMember,
 ): Promise<{ readonly ok: true; readonly member: Member } | { readonly ok: false; readonly reason: "duplicate" }> {
   return store.change(async (writer) => {
-    const members = await readMembers();
+    const members = await readMembers(writer);
     if (members.some((m) => m.email === input.email)) return { ok: false, reason: "duplicate" };
     const member = Member.parse({
       ...input,
@@ -53,7 +53,7 @@ async function changeMemberNow(
   id: string,
   change: (member: Member) => MembershipChange,
 ): Promise<MembershipChange | { readonly ok: false; readonly reason: "missing-member" }> {
-  const members = await readMembers();
+  const members = await readMembers(writer);
   const member = members.find((candidate) => candidate.id === id);
   if (member === undefined) return { ok: false, reason: "missing-member" };
   const result = change(member);
