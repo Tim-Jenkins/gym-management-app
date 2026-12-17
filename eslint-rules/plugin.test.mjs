@@ -119,3 +119,52 @@ tester.run("no-comments", plugin.rules["no-comments"], {
     { filename: at("src/features/members/ui/A.tsx"), code: "/* TODO */ export const x = 1;", errors: [{ messageId: "comment" }] },
   ],
 });
+
+tester.run("member-portal-no-staff-ui", plugin.rules["member-portal-no-staff-ui"], {
+  valid: [
+    { filename: at("src/features/member-portal/server/actions.ts"), code: 'import { getMember, MemberId } from "@/features/members";' },
+    { filename: at("src/features/member-portal/PortalHomePage.tsx"), code: 'import type { Member } from "@/features/members";' },
+    { filename: at("src/features/member-portal/PortalHomePage.tsx"), code: 'import { type Member, listMembers } from "@/features/members";' },
+    { filename: at("src/features/member-portal/index.ts"), code: 'export { SignInPage } from "./SignInPage";' },
+    { filename: at("src/app/(member-portal)/portal/page.tsx"), code: 'import { SignInPage } from "@/features/member-portal";' },
+    { filename: at("src/app/(staff-portal)/members/page.tsx"), code: 'import { MembersPage } from "@/features/members";' },
+    { filename: at("src/features/class-packs/ClassPacksSection.tsx"), code: 'import { MemberPage } from "@/features/members";' },
+  ],
+  invalid: [
+    {
+      filename: at("src/features/member-portal/PortalHomePage.tsx"),
+      code: 'import { listMembers, MembersPage } from "@/features/members";',
+      errors: [{ messageId: "staffComponent", data: { name: "MembersPage", feature: "members" } }],
+    },
+    {
+      filename: at("src/app/(member-portal)/portal/page.tsx"),
+      code: 'import { MemberPage as Page } from "@/features/members";\nexport default Page;',
+      errors: [{ messageId: "staffComponent" }],
+    },
+    {
+      filename: at("src/features/member-portal/index.ts"),
+      code: 'export { MembersPage } from "@/features/members";',
+      errors: [{ messageId: "staffComponent" }],
+    },
+    {
+      filename: at("src/features/member-portal/PortalHomePage.tsx"),
+      code: 'import * as members from "@/features/members";',
+      errors: [{ messageId: "staffComponent", data: { name: "* as members", feature: "members" } }],
+    },
+    {
+      filename: at("src/features/member-portal/index.ts"),
+      code: 'export * from "@/features/members";',
+      errors: [{ messageId: "staffComponent" }],
+    },
+    {
+      filename: at("src/app/(member-portal)/portal/layout.tsx"),
+      code: 'import StaffLayout from "@/app/(staff-portal)/layout";',
+      errors: [{ messageId: "staffRoute" }],
+    },
+    {
+      filename: at("src/app/(member-portal)/portal/page.tsx"),
+      code: 'import StaffHome from "../../(staff-portal)/page";',
+      errors: [{ messageId: "staffRoute" }],
+    },
+  ],
+});
