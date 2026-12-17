@@ -1,6 +1,5 @@
 import "server-only";
-import { createChangeQueue } from "@/lib/server/change-queue";
-import { readCollection, writeCollection } from "@/lib/server/json-store";
+import { collection, createStore, readCollection, type Writer } from "@/lib/server/json-store";
 import {
   Member,
   MemberId,
@@ -17,12 +16,12 @@ import {
   utcDate,
 } from "../model";
 
-const COLLECTION = "members";
+const MEMBERS = collection("members", StoredMember);
 
-const oneChangeAtATime = createChangeQueue();
+const store = createStore();
 
 async function readMembers(): Promise<Member[]> {
-  return readCollection(COLLECTION, StoredMember);
+  return readCollection(MEMBERS);
 }
 
 export async function listMembers(): Promise<Member[]> {
@@ -36,7 +35,7 @@ export async function getMember(id: string): Promise<Member | undefined> {
 export function addMember(
   input: NewMember,
 ): Promise<{ readonly ok: true; readonly member: Member } | { readonly ok: false; readonly reason: "duplicate" }> {
-  return oneChangeAtATime(async () => {
+  return store.change(async (writer) => {
     const members = await readMembers();
     if (members.some((m) => m.email === input.email)) return { ok: false, reason: "duplicate" };
     const member = Member.parse({
@@ -44,12 +43,13 @@ export function addMember(
       id: MemberId.parse(crypto.randomUUID()),
       joinedAt: new Date().toISOString(),
     });
-    await writeCollection(COLLECTION, [...members, member]);
+    await writer.write(MEMBERS, [...members, member]);
     return { ok: true, member };
   });
 }
 
 async function changeMemberNow(
+  writer: Writer,
   id: string,
   change: (member: Member) => MembershipChange,
 ): Promise<MembershipChange | { readonly ok: false; readonly reason: "missing-member" }> {
@@ -58,15 +58,15 @@ async function changeMemberNow(
   if (member === undefined) return { ok: false, reason: "missing-member" };
   const result = change(member);
   if (!result.ok) return result;
-  await writeCollection(
-    COLLECTION,
+  await writer.write(
+    MEMBERS,
     members.map((candidate) => (candidate.id === id ? result.member : candidate)),
   );
   return result;
 }
 
 function changeMember(id: string, change: (member: Member) => MembershipChange) {
-  return oneChangeAtATime(() => changeMemberNow(id, change));
+  return store.change((writer) => changeMemberNow(writer, id, change));
 }
 
 export function startMemberMembership(id: string, start: MembershipStart, now: Date) {
@@ -88,8 +88,8 @@ export async function changeLastDay<T>(
   | { readonly ok: true; readonly member: Member; readonly cancelled: T }
   | { readonly ok: false; readonly reason: MembershipChangeRefusal | "missing-member" }
 > {
-  return oneChangeAtATime(async () => {
-    const changed = await changeMemberNow(id, (member) => setLastDay(member, lastDay, utcDate(now)));
+  return store.change(async (writer) => {
+    const changed = await changeMemberNow(writer, id, (member) => setLastDay(member, lastDay, utcDate(now)));
     if (!changed.ok) return changed;
     return { ok: true, member: changed.member, cancelled: await cancelBookingsAfterLastDay(changed.member, lastDay) };
   });

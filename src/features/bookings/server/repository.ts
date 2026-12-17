@@ -1,31 +1,29 @@
 import "server-only";
-import { readCollection, writeCollection } from "@/lib/server/json-store";
+import { collection, createStore, readCollection, type Writer } from "@/lib/server/json-store";
 import { Booking, WaitlistEntry } from "../model";
 
-const COLLECTION = "bookings";
-const WAITLIST_COLLECTION = "waitlist";
+const BOOKINGS = collection("bookings", Booking);
+const WAITLIST = collection("waitlist", WaitlistEntry);
 
-let lastChange: Promise<unknown> = Promise.resolve();
+const store = createStore();
 
-export function oneChangeAtATime<T>(change: () => Promise<T>): Promise<T> {
-  const result = lastChange.then(change);
-  lastChange = result.catch(() => undefined);
-  return result;
+export function changeBookings<R>(apply: (writer: Writer) => Promise<R>): Promise<R> {
+  return store.change(apply);
 }
 
 export async function readBookings(): Promise<Booking[]> {
-  return readCollection(COLLECTION, Booking);
+  return readCollection(BOOKINGS);
 }
 
-export async function writeBookings(bookings: readonly Booking[]): Promise<void> {
-  await writeCollection(COLLECTION, bookings);
+export async function writeBookings(writer: Writer, bookings: readonly Booking[]): Promise<void> {
+  await writer.write(BOOKINGS, bookings);
 }
 
 export function storeSeedBookings(seeds: { readonly bookings: readonly Booking[]; readonly waitlist: readonly WaitlistEntry[] }): Promise<void> {
-  return oneChangeAtATime(async () => {
+  return changeBookings(async (writer) => {
     const [bookings, waitlist] = await Promise.all([readBookings(), readWaitlist()]);
-    await writeWaitlist([...waitlist, ...WaitlistEntry.array().parse(seeds.waitlist)]);
-    await writeBookings([...bookings, ...Booking.array().parse(seeds.bookings)]);
+    await writeWaitlist(writer, [...waitlist, ...WaitlistEntry.array().parse(seeds.waitlist)]);
+    await writeBookings(writer, [...bookings, ...Booking.array().parse(seeds.bookings)]);
   });
 }
 
@@ -34,11 +32,11 @@ export async function listSessionBookings(sessionId: string): Promise<Booking[]>
 }
 
 export async function readWaitlist(): Promise<WaitlistEntry[]> {
-  return readCollection(WAITLIST_COLLECTION, WaitlistEntry);
+  return readCollection(WAITLIST);
 }
 
-export async function writeWaitlist(waitlist: readonly WaitlistEntry[]): Promise<void> {
-  await writeCollection(WAITLIST_COLLECTION, waitlist);
+export async function writeWaitlist(writer: Writer, waitlist: readonly WaitlistEntry[]): Promise<void> {
+  await writer.write(WAITLIST, waitlist);
 }
 
 export async function listSessionWaitlist(sessionId: string): Promise<WaitlistEntry[]> {

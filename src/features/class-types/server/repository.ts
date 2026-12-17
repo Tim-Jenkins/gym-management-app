@@ -1,18 +1,17 @@
 import "server-only";
-import { createChangeQueue } from "@/lib/server/change-queue";
-import { readCollection, writeCollection } from "@/lib/server/json-store";
+import { collection, createStore, readCollection } from "@/lib/server/json-store";
 import { ClassType, ClassTypeId, findByName, type NewClassType, sortByName } from "../model";
 
-const COLLECTION = "class-types";
+const CLASS_TYPES = collection("class-types", ClassType);
 
-const oneChangeAtATime = createChangeQueue();
+const store = createStore();
 
 export async function listClassTypes(): Promise<ClassType[]> {
-  return sortByName(await readCollection(COLLECTION, ClassType));
+  return sortByName(await readCollection(CLASS_TYPES));
 }
 
 export async function findClassType(id: ClassTypeId): Promise<ClassType | undefined> {
-  const classTypes = await readCollection(COLLECTION, ClassType);
+  const classTypes = await readCollection(CLASS_TYPES);
   return classTypes.find((classType) => classType.id === id);
 }
 
@@ -21,8 +20,8 @@ export function addClassType(
 ): Promise<
   { readonly ok: true; readonly classType: ClassType } | { readonly ok: false; readonly reason: "duplicate"; readonly existing: ClassType }
 > {
-  return oneChangeAtATime(async () => {
-    const classTypes = await readCollection(COLLECTION, ClassType);
+  return store.change(async (writer) => {
+    const classTypes = await readCollection(CLASS_TYPES);
     const existing = findByName(classTypes, input.name);
     if (existing !== undefined) return { ok: false, reason: "duplicate", existing };
     const classType = ClassType.parse({
@@ -30,7 +29,7 @@ export function addClassType(
       id: ClassTypeId.parse(crypto.randomUUID()),
       createdAt: new Date().toISOString(),
     });
-    await writeCollection(COLLECTION, [...classTypes, classType]);
+    await writer.write(CLASS_TYPES, [...classTypes, classType]);
     return { ok: true, classType };
   });
 }
