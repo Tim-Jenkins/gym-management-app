@@ -50,7 +50,7 @@ export function MembershipLastDayForm({
       <button type="submit" disabled={pending}>
         {pending ? "Saving…" : lastDay === null ? "End membership" : "Move last day"}
       </button>
-      {result.status === "done" && <p role="status">{result.message}</p>}
+      {result.status === "done" && result.lastDay === lastDay && <p role="status">{result.message}</p>}
       {result.status === "refused" && <p role="alert">{result.message}</p>}
     </form>
   );

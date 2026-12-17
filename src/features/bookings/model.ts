@@ -295,7 +295,7 @@ export type LeaveWaitlistResult =
 
 export type MembershipLastDayResult =
   | { readonly status: "idle" }
-  | { readonly status: "done"; readonly message: string }
+  | { readonly status: "done"; readonly lastDay: string | null; readonly message: string }
   | { readonly status: "refused"; readonly message: string };
 
 export type CancelSessionResult =

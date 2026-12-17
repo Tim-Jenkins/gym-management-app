@@ -125,6 +125,19 @@ describe("a booking made at the same moment as the end", () => {
     expect(held).toEqual([]);
   });
 
+  it("never leaves one when the booking starts at any point while the end is under way", async () => {
+    const mia = await member("Mia");
+    for (let ticks = 0; ticks < 40; ticks += 1) {
+      const later = await session(`2030-03-${String(10 + (ticks % 15)).padStart(2, "0")}T18:00:00.000Z`);
+      const ending = changeMembershipLastDay(mia.id, LAST_DAY, NOW);
+      for (let tick = 0; tick < ticks; tick += 1) await new Promise((resolve) => setImmediate(resolve));
+      await Promise.all([ending, bookMember(later.id, mia, NOW)]);
+      const held = (await readBookings()).filter((candidate) => candidate.sessionId === later.id && candidate.status === "booked");
+      expect(held, `booking started ${String(ticks)} ticks after the end`).toEqual([]);
+      await changeMembershipLastDay(mia.id, null, NOW);
+    }
+  });
+
   it("finishes alongside member writes without deadlocking", async () => {
     const mia = await member("Mia");
     const later = await session("2030-03-10T18:00:00.000Z");

@@ -129,8 +129,8 @@ async function saveLastDay(memberId: string, lastDay: string | null): Promise<Me
   revalidatePath("/members");
   for (const id of new Set([memberId, ...result.promotedMemberIds])) revalidatePath(`/members/${id}`);
   for (const sessionId of new Set(result.cancelled.map((booking) => booking.sessionId))) refreshSession(sessionId);
-  if (lastDay === null) return { status: "done", message: "Last day removed. The membership has no end." };
-  return { status: "done", message: `Last day set to ${formatDate(lastDay)}. Cancelled ${bookingsCountLabel(result.cancelled.length)}.` };
+  if (lastDay === null) return { status: "done", lastDay, message: "Last day removed. The membership has no end." };
+  return { status: "done", lastDay, message: `Last day set to ${formatDate(lastDay)}. Cancelled ${bookingsCountLabel(result.cancelled.length)}.` };
 }
 
 export async function submitMembershipLastDay(memberId: string, _previous: MembershipLastDayResult, form: FormData): Promise<MembershipLastDayResult> {

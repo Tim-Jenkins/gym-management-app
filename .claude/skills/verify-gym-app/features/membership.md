@@ -10,7 +10,7 @@ A "Membership" section on each member's page (`/members/<id>`), below the detail
   - Credit-paid bookings are untouched. Waitlist places stay; promotion's entitlement check handles them.
   - Afterwards the membership doesn't cover sessions after the last day: booking one uses a credit or is refused for no entitlement.
   - Moving the last day earlier cancels more by the same rule; moving it later restores nothing.
-- Remove last day (form "Remove last day"), shown while a last day is set: the membership has no end again; nothing is restored. No success message: the "Last day" detail disappears, the status goes back to "Active" and the form becomes an empty "End membership" (its date field is keyed on the saved last day).
+- Remove last day (form "Remove last day"), shown while a last day is set: the membership has no end again; nothing is restored. No success message: the "Last day" detail disappears, the status goes back to "Active" and the form becomes an empty "End membership" with no message (its date field is keyed on the saved last day, and the last save's message shows only while it matches the saved last day).
 - Details: `data-testid="member-last-day"` shows the last day when set. Status (`member-status`): "Active", "Active until <date>", "Starts <date>", "Ended <date>" (after the last day has passed) or "No membership". The members list shows the same status.
 
 ## How to get to it (user POV)

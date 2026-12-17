@@ -249,6 +249,8 @@ export default {
     const leftOver = await reset.getByLabel("Last day").inputValue();
     expect(leftOver === "", `after removing the last day the End membership form still shows ${JSON.stringify(leftOver)}`);
     expect((await page.getByTestId("last-day-preview").count()) === 0, "after removing the last day the preview is still shown");
+    const leftMessages = await reset.getByRole("status").allTextContents();
+    expect(leftMessages.length === 0, `after removing the last day the End membership form still says ${JSON.stringify(leftMessages)}`);
     shown = statuses([s3, s5, s6, s7]);
     expect(JSON.stringify(shown) === JSON.stringify(["booked", "cancelled", "booked", "cancelled"]), `moving later or removing restored bookings: ${JSON.stringify(shown)}`);
     const all = evidence.readData("bookings").filter((b) => b.memberId === mia.id);
