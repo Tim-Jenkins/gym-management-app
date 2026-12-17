@@ -24,8 +24,7 @@ You are the verifier. You did not write this change and you don't trust anyone's
 ## Report
 
 ```
-VERDICT: PASS | ISSUES | BLOCKED
-head: <sha>
+VERDICT: <PASS | ISSUES | BLOCKED> on <full 40-character head sha>
 gates: npm run check <pass|fail: first error>
 journey audit: <clean | n findings, each justified or listed under issues>
 journeys: <n>/<n> pass  (evidence: .verify/evidence/...)
@@ -34,5 +33,7 @@ issues:
 - <one line each, with the proof: command output, evidence path, or file:line>
 not covered: <anything you could not check, and why>
 ```
+
+If the change has a pull request, post this report on it yourself: `gh pr comment <n> --body-file <report>`. The first line must stay exactly as above: the `verdict` check reads it, and a PR doesn't merge without a PASS that covers its head.
 
 Only a problem a user would hit, a failing gate, a broken journey or a broken kitchen rule makes ISSUES. Style opinions go under a separate "suggestions" list and do not block.

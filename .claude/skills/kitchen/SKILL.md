@@ -46,13 +46,13 @@ You are one cook in a kitchen the operator set up so the easy path is the right 
 
 The operator has handed merging to the kitchen. In return, a PR merges only when all of these hold, and you check each yourself rather than trusting a summary:
 
-1. The `verifier` subagent returned `VERDICT: PASS` on the PR's current head SHA.
-2. CI is green on that same head: `check`, `verify` and `gates`. GitHub enforces this; you never work around it.
+1. The `verifier` subagent returned `VERDICT: PASS` on the PR's current head SHA, posted on the PR. The `verdict` status (`scripts/check-verdict.mjs`) checks this from the PR's comments.
+2. CI is green on that same head: `check`, `verify`, `gates` and `verdict`. GitHub enforces this; you never work around it.
 3. The branch is up to date with `main`, so what was tested is what lands. GitHub enforces this too.
 
 Then run `gh pr merge <n> --auto --squash`. GitHub merges the moment the required checks pass. Watch it land with `gh pr view <n> --json state,mergeCommit`.
 
-- **Main moved under you:** run `gh pr update-branch <n>`. If it merges cleanly and the PR's own files weren't touched on `main`, the new green CI is enough. If there was a conflict, or `main` changed code the PR calls, resolve it, then run the verifier again on the new head before merging.
+- **Main moved under you:** run `gh pr update-branch <n>`. If it merges cleanly and `main` touched none of the PR's files, the earlier PASS still covers the head: the `verdict` status works this out and goes green on its own. If it stays red, or there was a conflict, or `main` changed code the PR calls, resolve it, then run the verifier again on the new head before merging. Check before you enable auto-merge, not after.
 - **A PR that changes a gate** won't merge until the operator adds the `gate-change` label (see Gates). Enable auto-merge anyway: it lands by itself once they approve. Record it in the run report as waiting on the operator, and carry on with work that doesn't depend on it.
 - **Never** merge with a verifier verdict other than PASS, on a head the verifier didn't see (except the clean update case above), or by disabling, skipping or re-running a check until it flakes green.
 - After a merge, record the squash commit SHA in the run report; `git revert <sha>` undoes it.
