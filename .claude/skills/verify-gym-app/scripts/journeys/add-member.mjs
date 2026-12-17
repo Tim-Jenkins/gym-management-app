@@ -12,7 +12,7 @@ function formatDate(isoDate) {
 
 export default {
   description: "Add a member through the form: with a future membership, with no membership, validation errors, duplicate email.",
-  covers: ["src/features/members/", "src/app/members/"],
+  covers: ["src/features/members/", "src/app/(staff-portal)/members/"],
   async run({ page, baseUrl, evidence }) {
     await page.goto(`${baseUrl}/members`);
     const form = page.getByRole("form", { name: "Add member" });

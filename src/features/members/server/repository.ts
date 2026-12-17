@@ -5,6 +5,7 @@ import {
   Member,
   MemberId,
   type MembershipChange,
+  type MembershipChangeRefusal,
   type MembershipPlan,
   type MembershipStart,
   type NewMember,
@@ -48,22 +49,24 @@ export function addMember(
   });
 }
 
-function changeMember(
+async function changeMemberNow(
   id: string,
   change: (member: Member) => MembershipChange,
 ): Promise<MembershipChange | { readonly ok: false; readonly reason: "missing-member" }> {
-  return oneChangeAtATime(async () => {
-    const members = await readMembers();
-    const member = members.find((candidate) => candidate.id === id);
-    if (member === undefined) return { ok: false, reason: "missing-member" };
-    const result = change(member);
-    if (!result.ok) return result;
-    await writeCollection(
-      COLLECTION,
-      members.map((candidate) => (candidate.id === id ? result.member : candidate)),
-    );
-    return result;
-  });
+  const members = await readMembers();
+  const member = members.find((candidate) => candidate.id === id);
+  if (member === undefined) return { ok: false, reason: "missing-member" };
+  const result = change(member);
+  if (!result.ok) return result;
+  await writeCollection(
+    COLLECTION,
+    members.map((candidate) => (candidate.id === id ? result.member : candidate)),
+  );
+  return result;
+}
+
+function changeMember(id: string, change: (member: Member) => MembershipChange) {
+  return oneChangeAtATime(() => changeMemberNow(id, change));
 }
 
 export function startMemberMembership(id: string, start: MembershipStart, now: Date) {
@@ -74,6 +77,20 @@ export function switchMemberPlan(id: string, plan: MembershipPlan, now: Date) {
   return changeMember(id, (member) => switchPlan(member, plan, utcDate(now)));
 }
 
-export function saveMembershipLastDay(id: string, lastDay: string | null, now: Date) {
-  return changeMember(id, (member) => setLastDay(member, lastDay, utcDate(now)));
+export type CancelBookingsAfterLastDay<T> = (member: Member, lastDay: string | null) => Promise<T>;
+
+export async function changeLastDay<T>(
+  id: string,
+  lastDay: string | null,
+  now: Date,
+  cancelBookingsAfterLastDay: CancelBookingsAfterLastDay<T>,
+): Promise<
+  | { readonly ok: true; readonly member: Member; readonly cancelled: T }
+  | { readonly ok: false; readonly reason: MembershipChangeRefusal | "missing-member" }
+> {
+  return oneChangeAtATime(async () => {
+    const changed = await changeMemberNow(id, (member) => setLastDay(member, lastDay, utcDate(now)));
+    if (!changed.ok) return changed;
+    return { ok: true, member: changed.member, cancelled: await cancelBookingsAfterLastDay(changed.member, lastDay) };
+  });
 }

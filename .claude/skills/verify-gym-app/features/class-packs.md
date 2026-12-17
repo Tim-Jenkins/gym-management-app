@@ -16,6 +16,6 @@ Main nav, then Members, then click the member's name. The section is below the m
 Journey `class-packs`: adds a member with no membership, opens their page, checks 0 credits and the empty state, submits 0, 51, 2.5, 1e2 and blank (each refused, nothing stored), sells 10, 1 and 50 credits checking the balance after each, reloads and checks 61 credits, three rows "10 of 10", "1 of 1", "50 of 50", and the stored packs.
 
 ## Gotchas
-- The section is composed in the route (`src/app/members/[id]/page.tsx`), not inside `MemberPage`, so `members` doesn't depend on `class-packs`. It renders after `<main>`.
+- The section is composed in the route (`src/app/(staff-portal)/members/[id]/page.tsx`), not inside `MemberPage`, so `members` doesn't depend on `class-packs`. It renders after `<main>`.
 - Packs never expire yet.
 - Spending and refunding run one at a time inside the server process (a promise queue in the repository); that is enough for the single-process JSON store, not for several servers sharing a data dir.

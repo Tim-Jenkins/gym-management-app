@@ -31,6 +31,7 @@ This is Next.js 16, which differs from what you may remember. Before using a Nex
 ## Architecture
 
 - `src/app/`: routes only. A page imports a feature's public API and renders it.
+  - `src/app/(staff-portal)/` and `src/app/(member-portal)/portal/`: each portal's routes under its own root layout. Staff URLs have no prefix; member portal pages that need a signed-in member go under `portal/(signed-in)/`.
 - `src/features/<feature>/`: everything for one feature.
   - `index.ts`: the only thing other code may import.
   - `model.ts`: zod schemas, types, pure logic, with `model.test.ts` next to it.

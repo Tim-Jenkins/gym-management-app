@@ -1,6 +1,6 @@
 import "server-only";
 import { ClassPackId, refundCredit, spendCredit } from "@/features/class-packs";
-import { getMember, hasActiveMembership, type Member, type MembershipChangeRefusal, saveMembershipLastDay, utcDate } from "@/features/members";
+import { changeLastDay, getMember, hasActiveMembership, type Member, type MembershipChangeRefusal, utcDate } from "@/features/members";
 import {
   cancelSession,
   type EditSessionResult,
@@ -232,7 +232,7 @@ export function leaveWaitlistEntry(
   });
 }
 
-export function changeMembershipLastDay(
+export async function changeMembershipLastDay(
   memberId: string,
   lastDay: string | null,
   now: Date,
@@ -240,10 +240,19 @@ export function changeMembershipLastDay(
   | { readonly ok: true; readonly member: Member; readonly cancelled: readonly Booking[]; readonly promotedMemberIds: readonly string[] }
   | { readonly ok: false; readonly reason: MembershipChangeRefusal | "missing-member" }
 > {
+  const changed = await changeLastDay(memberId, lastDay, now, (member, saved) =>
+    saved === null ? Promise.resolve({ cancelled: [], promotedMemberIds: [] }) : cancelBookingsAfterLastDay(member.id, saved, now),
+  );
+  if (!changed.ok) return changed;
+  return { ok: true, member: changed.member, ...changed.cancelled };
+}
+
+function cancelBookingsAfterLastDay(
+  memberId: string,
+  lastDay: string,
+  now: Date,
+): Promise<{ readonly cancelled: readonly Booking[]; readonly promotedMemberIds: readonly string[] }> {
   return oneChangeAtATime(async () => {
-    const changed = await saveMembershipLastDay(memberId, lastDay, now);
-    if (!changed.ok) return changed;
-    if (lastDay === null) return { ok: true, member: changed.member, cancelled: [], promotedMemberIds: [] };
     const bookings = await readBookings();
     const sessions = await memberSessions(bookings, memberId);
     const ended = cancelledByLastDay(bookings, memberId, lastDay, (sessionId) => {
@@ -252,7 +261,7 @@ export function changeMembershipLastDay(
     })
       .map((booking) => withdraw(booking, "cancelled", now))
       .flatMap((result) => (result.ok ? [result.booking] : []));
-    if (ended.length === 0) return { ok: true, member: changed.member, cancelled: [], promotedMemberIds: [] };
+    if (ended.length === 0) return { cancelled: [], promotedMemberIds: [] };
     const byId = new Map(ended.map((booking) => [booking.id, booking]));
     await writeBookings(bookings.map((booking) => byId.get(booking.id) ?? booking));
     const promoted: Booking[] = [];
@@ -260,7 +269,7 @@ export function changeMembershipLastDay(
       const session = sessions.get(sessionId);
       if (session !== undefined) promoted.push(...(await promoteWaiting(session, await readBookings(), now)));
     }
-    return { ok: true, member: changed.member, cancelled: ended, promotedMemberIds: promoted.map((booking) => booking.memberId) };
+    return { cancelled: ended, promotedMemberIds: promoted.map((booking) => booking.memberId) };
   });
 }
 

@@ -6,23 +6,12 @@ import { submitMembershipLastDay } from "../server/actions";
 
 const initial: MembershipLastDayResult = { status: "idle" };
 
-export function MembershipLastDayForm({
-  memberId,
-  earliest,
-  lastDay,
-  sessionDates,
-}: {
-  readonly memberId: string;
-  readonly earliest: string;
-  readonly lastDay: string | null;
-  readonly sessionDates: readonly string[];
-}) {
-  const [result, formAction, pending] = useActionState(submitMembershipLastDay.bind(null, memberId), initial);
+function LastDayField({ earliest, lastDay, sessionDates }: { readonly earliest: string; readonly lastDay: string | null; readonly sessionDates: readonly string[] }) {
   const [chosen, setChosen] = useState(lastDay ?? "");
   const willCancel = chosen === "" ? 0 : sessionDates.filter((date) => isAfterLastDay(date, chosen)).length;
 
   return (
-    <form action={formAction} aria-label={lastDay === null ? "End membership" : "Move last day"} noValidate>
+    <>
       <label>
         Last day
         <input
@@ -38,6 +27,26 @@ export function MembershipLastDayForm({
       {chosen !== "" && (
         <p data-testid="last-day-preview">{`This cancels ${bookingsCountLabel(willCancel)} paid by the membership after the last day.`}</p>
       )}
+    </>
+  );
+}
+
+export function MembershipLastDayForm({
+  memberId,
+  earliest,
+  lastDay,
+  sessionDates,
+}: {
+  readonly memberId: string;
+  readonly earliest: string;
+  readonly lastDay: string | null;
+  readonly sessionDates: readonly string[];
+}) {
+  const [result, formAction, pending] = useActionState(submitMembershipLastDay.bind(null, memberId), initial);
+
+  return (
+    <form action={formAction} aria-label={lastDay === null ? "End membership" : "Move last day"} noValidate>
+      <LastDayField key={lastDay ?? "none"} earliest={earliest} lastDay={lastDay} sessionDates={sessionDates} />
       <button type="submit" disabled={pending}>
         {pending ? "Saving…" : lastDay === null ? "End membership" : "Move last day"}
       </button>

@@ -138,7 +138,7 @@ async function chooseLastDay(page, formName, lastDay, preview) {
 export default {
   description:
     "Membership changes on a member's page: start (only with no current membership, today or later), switch plan (start date and last day kept), end with a last day today or later that cancels (never late-cancels) every membership booking on a later session and promotes the waitlist, with a preview count first; credit bookings stay; the ended membership can't pay after the last day; moving the last day earlier cancels more, moving it later or removing it restores nothing.",
-  covers: ["src/features/members/", "src/features/bookings/", "src/app/members/[id]/"],
+  covers: ["src/features/members/", "src/features/bookings/", "src/app/(staff-portal)/members/[id]/"],
   async run({ page, baseUrl, evidence }) {
     const today = utcDate(new Date());
     const yesterday = utcDate(new Date(Date.now() - 86_400_000));
@@ -245,6 +245,10 @@ export default {
     await page.getByTestId("member-last-day").waitFor({ state: "detached", timeout: 10_000 });
     await expectText(page, "member-status", "Active");
     expect(storedMember(evidence, mia).membership.lastDay === null, "the last day was not removed");
+    const reset = page.getByRole("form", { name: "End membership", exact: true });
+    const leftOver = await reset.getByLabel("Last day").inputValue();
+    expect(leftOver === "", `after removing the last day the End membership form still shows ${JSON.stringify(leftOver)}`);
+    expect((await page.getByTestId("last-day-preview").count()) === 0, "after removing the last day the preview is still shown");
     shown = statuses([s3, s5, s6, s7]);
     expect(JSON.stringify(shown) === JSON.stringify(["booked", "cancelled", "booked", "cancelled"]), `moving later or removing restored bookings: ${JSON.stringify(shown)}`);
     const all = evidence.readData("bookings").filter((b) => b.memberId === mia.id);

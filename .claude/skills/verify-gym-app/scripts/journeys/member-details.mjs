@@ -16,7 +16,7 @@ async function text(page, testId) {
 
 export default {
   description: "A member's name in the list opens their page, which shows their membership, start date and whether it is active.",
-  covers: ["src/features/members/", "src/app/members/"],
+  covers: ["src/features/members/", "src/app/(staff-portal)/members/"],
   async run({ page, baseUrl, evidence }) {
     await page.goto(`${baseUrl}/members`);
     const form = page.getByRole("form", { name: "Add member" });
