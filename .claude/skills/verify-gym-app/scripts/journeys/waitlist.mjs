@@ -187,7 +187,7 @@ function storedWaitlist(evidence, session) {
 export default {
   description:
     "Waitlist: join only a full session (not when booked or already waiting, no credit used), shown in join order with positions; cancelling a booking promotes the first member on their entitlement at that moment, skipping (and removing) anyone without one; raising capacity promotes one member per new spot; a member promoted inside the cutoff who cancels is Late-cancelled; no promotion once started; cancelling a session clears the waitlist.",
-  covers: ["src/features/bookings/", "src/app/sessions/[id]/"],
+  covers: ["src/features/bookings/", "src/app/(staff-portal)/sessions/[id]/"],
   async run({ page, baseUrl, evidence }) {
     const today = new Date().toISOString().slice(0, 10);
     await addClassType(page, baseUrl);

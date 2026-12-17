@@ -18,7 +18,7 @@ async function expectAlert(form, text) {
 
 export default {
   description: "Class types: empty state, add Spin with duration and capacity, field errors for bad input, case-insensitive duplicate refused, list survives a reload.",
-  covers: ["src/features/class-types/", "src/app/class-types/"],
+  covers: ["src/features/class-types/", "src/app/(staff-portal)/class-types/"],
   async run({ page, baseUrl, evidence }) {
     await page.goto(`${baseUrl}/class-types`);
     await page.getByRole("heading", { level: 1, name: "Class types" }).waitFor();

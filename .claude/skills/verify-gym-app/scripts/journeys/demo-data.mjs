@@ -4,7 +4,7 @@ function expect(condition, message) {
 
 export default {
   description: "Demo data: an empty gym offers it on the home page; two tabs pressing it at once load it exactly once (the other is refused); it fills members, class types and two weeks of sessions, and the offer goes away.",
-  covers: ["src/features/demo-data/", "src/app/page.tsx"],
+  covers: ["src/features/demo-data/", "src/app/(staff-portal)/page.tsx"],
   async run({ page, baseUrl, evidence }) {
     await page.goto(baseUrl);
     const form = page.getByRole("form", { name: "Load demo data" });

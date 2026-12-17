@@ -30,7 +30,7 @@ async function addMember(page, { name, email, plan, startsOn }) {
 
 export default {
   description: "Empty state and no count on a fresh gym; new members list newest first, counted, with membership, start date and status, and survive a reload.",
-  covers: ["src/features/members/", "src/app/members/"],
+  covers: ["src/features/members/", "src/app/(staff-portal)/members/"],
   async run({ page, baseUrl, evidence }) {
     await page.goto(`${baseUrl}/members`);
     expect(evidence.readData("members").length === 0, "run should start this journey with an empty gym");
