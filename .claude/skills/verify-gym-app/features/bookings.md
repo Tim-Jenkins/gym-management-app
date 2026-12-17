@@ -1,6 +1,6 @@
 # Bookings
 
-A "Bookings" section on each session's page (`/sessions/<id>`), below the edit form: how many are booked, a form to book a member, a "Cancel session" button, and a table of the session's bookings. Members never use the app; staff do all of this (ADR 0001).
+A "Bookings" section on each session's page (`/sessions/<id>`), below the edit form: how many are booked, a form to book a member, a "Cancel session" button, and a table of the session's bookings. Staff do all of this here; members book through the member portal with the same operations (see [portal-schedule.md](portal-schedule.md), ADR 0002).
 
 ## Sub-features
 - Booked count (`data-testid="booked-count"`): "<Booked> of <capacity> booked". Only Booked bookings count; Cancelled and Late-cancelled ones free their spot.

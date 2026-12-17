@@ -16,3 +16,4 @@ Every user-facing feature, from the user's point of view. One file per feature.
 | Waitlist and promotion | [waitlist.md](waitlist.md) | `waitlist` |
 | Demo data | [demo-data.md](demo-data.md) | `demo-data` |
 | Member portal (sign-in shell) | [member-portal.md](member-portal.md) | `member-portal` |
+| Member portal schedule (book, join a waitlist) | [portal-schedule.md](portal-schedule.md) | `portal-schedule` |

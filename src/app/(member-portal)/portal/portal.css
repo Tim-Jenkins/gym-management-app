@@ -1,7 +1,15 @@
 :root { font-family: system-ui, sans-serif; color: #1a1a1a; }
 body { margin: 0 auto; max-width: 480px; padding: 16px; overflow-wrap: anywhere; }
-nav[aria-label="Portal"] { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+nav[aria-label="Portal"] { margin-bottom: 16px; }
+nav[aria-label="Portal"] ul { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; padding: 0; list-style: none; }
+nav[aria-label="Portal"] li:last-child { margin-left: auto; }
+nav[aria-label="Portal"] a { display: inline-flex; align-items: center; min-height: 44px; }
 nav[aria-label="Portal"] form { margin: 0; }
 button { font: inherit; min-height: 44px; padding: 8px 16px; }
 .member-choices { display: grid; gap: 8px; }
 .member-choices button { width: 100%; text-align: left; }
+.schedule { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.schedule > li { border: 1px solid #ccc; border-radius: 8px; padding: 12px; }
+.schedule h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.schedule p { margin: 4px 0; }
+.schedule form button { width: 100%; margin-top: 8px; }
