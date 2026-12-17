@@ -3,6 +3,7 @@ export {
   type EditContext,
   type EditSessionResult,
   type NewSession,
+  formatStart,
   hasStarted,
   isCancelled,
   type Session,
