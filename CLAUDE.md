@@ -53,6 +53,7 @@ Each rule is enforced by a check, not by this file. If a rule here has no enforc
 | No `useEffect`/`useLayoutEffect` in product code | `kitchen/no-use-effect` |
 | No timers (`setTimeout`, `requestAnimationFrame`, …) in UI code | `kitchen/no-imperative-timers` |
 | No comments in `src/`: say it in names, types or tests | `kitchen/no-comments` |
+| Member-portal code (`src/app/(member-portal)/`, `src/features/member-portal/`) never uses staff portal UI: no staff routes, no components other features export (ADR 0002) | `kitchen/member-portal-no-staff-ui` |
 | No `as`, `any` or `!`; parse unknown data with zod | `typescript-eslint` strict, `consistent-type-assertions: never`, strict `tsconfig.json` |
 | No `@ts-ignore`/`@ts-expect-error`; lint suppressions need a reason; `kitchen/*` can't be suppressed | `scripts/check-suppressions.mjs` |
 | A lint error is fixed as soon as it's written | `.claude/hooks/lint-file.mjs` (after every edit) |
