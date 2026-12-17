@@ -189,6 +189,15 @@ describe("a member acting on their own bookings", () => {
     expect(await statusOf(held.id)).toBe("late-cancelled");
   });
 
+  it("cannot cancel a booking once its session has started", async () => {
+    const mia = await member("Mia");
+    const held = await book((await session("2030-03-02T02:00:00.000Z")).id, mia);
+
+    const refused = await cancelOwnBooking(held.id, mia.id, new Date("2030-03-02T02:00:00.000Z"), { lateConfirmed: true });
+    expect(!refused.ok && refused.reason).toBe("session-started");
+    expect(await statusOf(held.id)).toBe("booked");
+  });
+
   it("cannot take another member off a waitlist, and leaves their own place", async () => {
     const mia = await member("Mia");
     const pam = await member("Pam");

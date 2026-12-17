@@ -215,7 +215,7 @@ export function memberBookings<S extends SessionFacts & { readonly id: string }>
   };
 }
 
-export type MemberCancellationRefusal = "not-yours" | "not-booked" | "needs-late-confirmation";
+export type MemberCancellationRefusal = "not-yours" | "not-booked" | "session-started" | "needs-late-confirmation";
 
 export function memberCancellationRefusal(
   booking: Booking,
@@ -226,6 +226,7 @@ export function memberCancellationRefusal(
 ): MemberCancellationRefusal | undefined {
   if (booking.memberId !== memberId) return "not-yours";
   if (!isBooked(booking)) return "not-booked";
+  if (now >= sessionStart) return "session-started";
   if (cancellationStatus(sessionStart, now) === "late-cancelled" && !lateConfirmed) return "needs-late-confirmation";
   return undefined;
 }

@@ -324,6 +324,9 @@ export default {
     await expectNoOtherNames(page, othersThan("Ada Lovelace"), "Ada's bookings");
     await expectPhoneLayout(page, "Ada's bookings");
     await evidence.step("promoted-booking-and-waitlist-place");
+    const samTab = await page.context().newPage();
+    await samTab.setViewportSize(PHONE);
+    await openMyBookings(samTab, baseUrl);
 
     await upcoming(page, "Lou").getByRole("button", { name: "Cancel booking" }).click();
     await expectAlert(upcoming(page, "Lou"), "It's less than 12 hours before the session, so this will count as a late cancellation.");
@@ -369,6 +372,10 @@ export default {
     const waitMs = new Date(sam.startsAt).getTime() - Date.now() + 2_000;
     evidence.note("waiting for Sam's session to start (ms)", waitMs);
     if (waitMs > 0) await page.waitForTimeout(waitMs);
+    await upcoming(samTab, "Sam").getByRole("button", { name: "Cancel booking" }).click();
+    await expectAlert(upcoming(samTab, "Sam"), "This session has started, so the booking can't be cancelled.");
+    await samTab.close();
+    expect(bookingOf(evidence, sam, ada)?.status === "booked", `a booking on a started session was cancelled from a stale tab: ${JSON.stringify(bookingOf(evidence, sam, ada))}`);
     await openMyBookings(page, baseUrl);
     await expectList(page, "my-booking", ["Kim"], "Ada's upcoming bookings after Sam's session started");
     await expectList(page, "past-booking", ["Lou", "Sam"], "Ada's past and cancelled bookings");

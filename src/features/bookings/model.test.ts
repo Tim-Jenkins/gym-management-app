@@ -453,6 +453,11 @@ describe("a member cancelling a booking", () => {
     expect(memberCancellationRefusal(booking({ status: "cancelled", cancelledAt: BOOKED_AT.toISOString() }), MARY, START, BOOKED_AT, false)).toBe("not-booked");
   });
 
+  it("refuses once the session has started, even with a late confirmation", () => {
+    expect(memberCancellationRefusal(booking(), MARY, START, START, true)).toBe("session-started");
+    expect(memberCancellationRefusal(booking(), MARY, START, new Date(START.getTime() - 1), true)).toBeUndefined();
+  });
+
   it("asks to confirm only once the cutoff has passed, by the clock it is given", () => {
     expect(memberCancellationRefusal(booking(), MARY, START, JUST_BEFORE_CUTOFF, false)).toBeUndefined();
     expect(memberCancellationRefusal(booking(), MARY, START, CUTOFF, false)).toBe("needs-late-confirmation");

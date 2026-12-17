@@ -168,7 +168,7 @@ export function cancelOwnBooking(
 ): Promise<
   | { readonly ok: true; readonly booking: Booking; readonly promotedMemberIds: readonly string[] }
   | { readonly ok: false; readonly reason: "missing" | "not-yours" }
-  | { readonly ok: false; readonly reason: "not-booked" | "needs-late-confirmation"; readonly booking: Booking }
+  | { readonly ok: false; readonly reason: "not-booked" | "session-started" | "needs-late-confirmation"; readonly booking: Booking }
 > {
   return oneChangeAtATime(async () => {
     const found = await findBookingAndSession(bookingId);

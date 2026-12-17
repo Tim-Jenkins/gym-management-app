@@ -93,6 +93,10 @@ describe("managing my bookings", () => {
   it("refuses in words that never name another member", () => {
     expect(bookingCancellationResult({ status: "refused", reason: "not-yours" })).toEqual({ status: "refused", message: "You can only cancel your own bookings." });
     expect(bookingCancellationResult({ status: "refused", reason: "not-booked" })).toEqual({ status: "refused", message: "This booking is already cancelled." });
+    expect(bookingCancellationResult({ status: "refused", reason: "session-started" })).toEqual({
+      status: "refused",
+      message: "This session has started, so the booking can't be cancelled.",
+    });
     expect(waitlistLeaveResult({ status: "refused", reason: "not-yours" })).toEqual({ status: "refused", message: "You can only leave your own waitlist places." });
     expect(waitlistLeaveResult({ status: "refused", reason: "left" })).toEqual({ status: "refused", message: "You've already left this waitlist." });
     expect(waitlistLeaveResult({ status: "left" })).toEqual({ status: "done" });

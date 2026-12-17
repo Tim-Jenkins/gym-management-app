@@ -122,7 +122,7 @@ export type MyBookingResult = { readonly status: "idle" | "done" } | { readonly 
 export type BookingCancellationOutcome =
   | { readonly status: "cancelled" }
   | { readonly status: "needs-late-confirmation"; readonly usedCredit: boolean }
-  | { readonly status: "refused"; readonly reason: "missing" | "not-yours" | "not-booked" };
+  | { readonly status: "refused"; readonly reason: "missing" | "not-yours" | "not-booked" | "session-started" };
 
 const LATE_WARNING = "It's less than 12 hours before the session, so this";
 
@@ -130,6 +130,7 @@ const cancellationRefusals: Record<Extract<BookingCancellationOutcome, { readonl
   missing: "This booking no longer exists.",
   "not-yours": "You can only cancel your own bookings.",
   "not-booked": "This booking is already cancelled.",
+  "session-started": "This session has started, so the booking can't be cancelled.",
 };
 
 export function bookingCancellationResult(outcome: BookingCancellationOutcome): MyBookingResult {
