@@ -119,5 +119,15 @@ export default {
       expect((await page.getByText("Signed in as").count()) === 0, `cookie ${JSON.stringify(value)} counted as signed in`);
     }
     await evidence.step("unknown-cookie-is-signed-out");
+
+    const longName = `Wolfeschlegelsteinhausenbergerdorff${"x".repeat(80)}`;
+    await addMember(page, baseUrl, longName, "long@example.com");
+    await page.goto(`${baseUrl}/portal`);
+    await expectPhoneLayout(page, "sign-in list with a 115-character unbroken name");
+    await choices.filter({ hasText: longName }).click();
+    await page.waitForURL(`${baseUrl}/portal/home`);
+    await page.getByText(`Signed in as ${longName}`).waitFor();
+    await expectPhoneLayout(page, "portal home for a 115-character unbroken name");
+    await evidence.step("long-name-fits-phone");
   },
 };
