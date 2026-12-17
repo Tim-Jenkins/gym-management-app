@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BookingRefusal, WaitlistRefusal } from "@/features/bookings";
-import { availabilityLabel, bookingRefusalForMember, isUpcoming, leavesSchedule, yourPlaceLabel, scheduleChoiceResult, signedInMemberId, waitlistRefusalForMember } from "./model";
+import { availabilityLabel, bookingCancellationResult, bookingRefusalForMember, isUpcoming, leavesSchedule, yourPlaceLabel, scheduleChoiceResult, signedInMemberId, waitlistLeaveResult, waitlistPositionLabel, waitlistRefusalForMember } from "./model";
 
 describe("signedInMemberId", () => {
   it("reads a member id from the sign-in cookie", () => {
@@ -74,5 +74,31 @@ describe("messages for the signed-in member", () => {
     expect(leavesSchedule({ status: "refused", reason: "missing-session" })).toBe(true);
     expect(leavesSchedule({ status: "refused", reason: "session-full" })).toBe(false);
     expect(leavesSchedule({ status: "booked", usedCredit: false })).toBe(false);
+  });
+});
+
+describe("managing my bookings", () => {
+  it("warns about the credit only for a late cancellation that used one", () => {
+    expect(bookingCancellationResult({ status: "needs-late-confirmation", usedCredit: true })).toEqual({
+      status: "confirm",
+      message: "It's less than 12 hours before the session, so this is a late cancellation. You'll lose 1 credit.",
+    });
+    expect(bookingCancellationResult({ status: "needs-late-confirmation", usedCredit: false })).toEqual({
+      status: "confirm",
+      message: "It's less than 12 hours before the session, so this will count as a late cancellation.",
+    });
+    expect(bookingCancellationResult({ status: "cancelled" })).toEqual({ status: "done" });
+  });
+
+  it("refuses in words that never name another member", () => {
+    expect(bookingCancellationResult({ status: "refused", reason: "not-yours" })).toEqual({ status: "refused", message: "You can only cancel your own bookings." });
+    expect(bookingCancellationResult({ status: "refused", reason: "not-booked" })).toEqual({ status: "refused", message: "This booking is already cancelled." });
+    expect(waitlistLeaveResult({ status: "refused", reason: "not-yours" })).toEqual({ status: "refused", message: "You can only leave your own waitlist places." });
+    expect(waitlistLeaveResult({ status: "refused", reason: "left" })).toEqual({ status: "refused", message: "You've already left this waitlist." });
+    expect(waitlistLeaveResult({ status: "left" })).toEqual({ status: "done" });
+  });
+
+  it("shows a waitlist position", () => {
+    expect(waitlistPositionLabel(2)).toBe("Position 2 on the waitlist");
   });
 });

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addClassType } from "@/features/class-types";
 import { addMember, getMember, type Member } from "@/features/members";
 import { addSession, type Session } from "@/features/sessions";
-import { bookMember, changeMembershipLastDay, joinWaitlist } from "./operations";
+import { bookMember, cancelOwnBooking, changeMembershipLastDay, joinWaitlist, leaveOwnWaitlistEntry } from "./operations";
 import { readBookings, readWaitlist } from "./repository";
 
 let dataDir = "";
@@ -151,4 +151,56 @@ describe("a booking made at the same moment as the end", () => {
     expect(results).toHaveLength(5);
     expect((await getMember(mia.id))?.membership?.lastDay).toBe("2030-03-20");
   }, 5_000);
+});
+
+describe("a member acting on their own bookings", () => {
+  it("cannot cancel another member's booking, even claiming it is late", async () => {
+    const mia = await member("Mia");
+    const pam = await member("Pam");
+    const held = await book((await session("2030-03-10T18:00:00.000Z")).id, mia);
+
+    expect(await cancelOwnBooking(held.id, pam.id, NOW, { lateConfirmed: true })).toEqual({ ok: false, reason: "not-yours" });
+    expect(await statusOf(held.id)).toBe("booked");
+  });
+
+  it("cancels before the cutoff without confirming, and a confirmation sent early still counts as on time", async () => {
+    const mia = await member("Mia");
+    const first = await book((await session("2030-03-10T18:00:00.000Z")).id, mia);
+    const second = await book((await session("2030-03-11T18:00:00.000Z")).id, mia);
+
+    expect((await cancelOwnBooking(first.id, mia.id, NOW, { lateConfirmed: false })).ok).toBe(true);
+    expect((await cancelOwnBooking(second.id, mia.id, NOW, { lateConfirmed: true })).ok).toBe(true);
+    expect([await statusOf(first.id), await statusOf(second.id)]).toEqual(["cancelled", "cancelled"]);
+  });
+
+  it("changes nothing after the cutoff until the member confirms, then late-cancels and promotes the next member", async () => {
+    const mia = await member("Mia");
+    const pam = await member("Pam");
+    const soon = await session("2030-03-02T02:00:00.000Z", 1);
+    const held = await book(soon.id, mia);
+    expect((await joinWaitlist(soon.id, pam, NOW)).ok).toBe(true);
+
+    const unconfirmed = await cancelOwnBooking(held.id, mia.id, NOW, { lateConfirmed: false });
+    expect(!unconfirmed.ok && unconfirmed.reason).toBe("needs-late-confirmation");
+    expect(await statusOf(held.id)).toBe("booked");
+
+    const confirmed = await cancelOwnBooking(held.id, mia.id, NOW, { lateConfirmed: true });
+    expect(confirmed.ok && confirmed.promotedMemberIds).toEqual([pam.id]);
+    expect(await statusOf(held.id)).toBe("late-cancelled");
+  });
+
+  it("cannot take another member off a waitlist, and leaves their own place", async () => {
+    const mia = await member("Mia");
+    const pam = await member("Pam");
+    const full = await session("2030-03-10T18:00:00.000Z", 1);
+    await book(full.id, mia);
+    expect((await joinWaitlist(full.id, pam, NOW)).ok).toBe(true);
+    const [place] = await readWaitlist();
+    if (place === undefined) throw new Error("Pam is not on the waitlist");
+
+    expect(await leaveOwnWaitlistEntry(place.id, mia.id, NOW)).toEqual({ ok: false, reason: "not-yours" });
+    expect((await readWaitlist()).map((entry) => entry.status)).toEqual(["waiting"]);
+    expect((await leaveOwnWaitlistEntry(place.id, pam.id, NOW)).ok).toBe(true);
+    expect((await readWaitlist()).map((entry) => entry.status)).toEqual(["left"]);
+  });
 });

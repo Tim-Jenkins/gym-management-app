@@ -77,7 +77,7 @@ The moment 12 hours before a session starts. Cancelling a booking before the cut
 _Avoid_: Cancellation window, deadline
 
 **Cancelling a booking**:
-Staff withdrawing one member from a session. It makes the booking Cancelled or Late-cancelled depending on the cutoff.
+A member, or staff on their behalf, withdrawing the member from one session. It makes the booking Cancelled or Late-cancelled depending on the cutoff.
 _Avoid_: "Cancel" on its own
 
 **Late-cancelled**:

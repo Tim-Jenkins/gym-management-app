@@ -3,11 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { bookMember, joinWaitlist } from "@/features/bookings";
+import { BookingId, bookMember, cancelOwnBooking, joinWaitlist, leaveOwnWaitlistEntry, WaitlistEntryId } from "@/features/bookings";
 import { getMember, type Member, MemberId } from "@/features/members";
 import { SessionId } from "@/features/sessions";
 import {
+  type BookingCancellationOutcome,
+  bookingCancellationResult,
+  LATE_CONFIRMATION,
   MISSING_SESSION_MESSAGE,
+  type MyBookingResult,
+  PORTAL_BOOKINGS_PATH,
   PORTAL_HOME_PATH,
   PORTAL_PATH,
   PORTAL_SCHEDULE_PATH,
@@ -17,6 +22,8 @@ import {
   type ScheduleChoiceResult,
   leavesSchedule,
   scheduleChoiceResult,
+  type WaitlistLeaveOutcome,
+  waitlistLeaveResult,
 } from "../model";
 import { requireMember } from "./signed-in-member";
 
@@ -53,4 +60,39 @@ export async function submitScheduleChoice(sessionId: string, _previous: Schedul
   const outcome = await makeChoice(choice.data, id.data, member, new Date());
   if (!leavesSchedule(outcome)) revalidatePath(PORTAL_SCHEDULE_PATH);
   return scheduleChoiceResult(outcome);
+}
+
+function refreshMyBookings(): void {
+  revalidatePath(PORTAL_BOOKINGS_PATH);
+  revalidatePath(PORTAL_SCHEDULE_PATH);
+}
+
+async function cancelForMember(bookingId: unknown, member: Member, lateConfirmed: boolean): Promise<BookingCancellationOutcome> {
+  const id = BookingId.safeParse(bookingId);
+  if (!id.success) return { status: "refused", reason: "missing" };
+  const result = await cancelOwnBooking(id.data, member.id, new Date(), { lateConfirmed });
+  if (result.ok) return { status: "cancelled" };
+  if (result.reason === "needs-late-confirmation") return { status: "needs-late-confirmation", usedCredit: result.booking.entitlement.kind === "credit" };
+  return { status: "refused", reason: result.reason };
+}
+
+export async function submitOwnBookingCancellation(_previous: MyBookingResult, form: FormData): Promise<MyBookingResult> {
+  const member = await requireMember();
+  const outcome = await cancelForMember(form.get("bookingId"), member, form.get("confirm") === LATE_CONFIRMATION);
+  if (outcome.status === "cancelled") refreshMyBookings();
+  return bookingCancellationResult(outcome);
+}
+
+async function leaveForMember(entryId: unknown, member: Member): Promise<WaitlistLeaveOutcome> {
+  const id = WaitlistEntryId.safeParse(entryId);
+  if (!id.success) return { status: "refused", reason: "missing" };
+  const result = await leaveOwnWaitlistEntry(id.data, member.id, new Date());
+  return result.ok ? { status: "left" } : { status: "refused", reason: result.reason };
+}
+
+export async function submitOwnWaitlistLeave(_previous: MyBookingResult, form: FormData): Promise<MyBookingResult> {
+  const member = await requireMember();
+  const outcome = await leaveForMember(form.get("entryId"), member);
+  if (outcome.status === "left") refreshMyBookings();
+  return waitlistLeaveResult(outcome);
 }
