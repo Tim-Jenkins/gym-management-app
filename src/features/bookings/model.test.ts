@@ -9,6 +9,8 @@ import {
   type Entitlement,
   entitlementLabel,
   hasAnyBooking,
+  leaveWaitlist,
+  leaveWaitlistRefusalMessage,
   promoteFromWaitlist,
   refusalMessage,
   spotRefusal,
@@ -280,5 +282,44 @@ describe("cancelling a session's waitlist", () => {
     expect(result.cleared).toBe(1);
     expect(result.waitlist.map((e) => e.status)).toEqual(["cleared", "promoted", "waiting"]);
     expect(waitingFor(result.waitlist, SESSION_ID)).toEqual([]);
+  });
+});
+
+describe("leaving a waitlist", () => {
+  it("takes a waiting member off, keeping everyone else in order", () => {
+    const nell = waiting(NELL);
+    const waitlist = [waiting(CARL), nell, waiting(PAM)];
+    const result = leaveWaitlist(nell, LATER);
+    if (!result.ok) throw new Error(`refused: ${result.reason}`);
+    expect([result.entry.status, result.entry.leftAt]).toEqual(["left", LATER.toISOString()]);
+    const after = waitlist.map((entry) => (entry.id === result.entry.id ? result.entry : entry));
+    expect(waitingFor(after, SESSION_ID).map((e) => e.memberId)).toEqual([CARL, PAM]);
+  });
+
+  it("is refused for a member who is no longer waiting", () => {
+    for (const status of ["promoted", "removed-no-entitlement", "cleared", "left"] as const) {
+      expect(leaveWaitlist(waiting(CARL, { status }), LATER)).toEqual({ ok: false, reason: status });
+    }
+  });
+
+  it("is skipped by the next promotion", async () => {
+    const left = leaveWaitlist(waiting(CARL), LATER);
+    if (!left.ok) throw new Error(`refused: ${left.reason}`);
+    const { claim, asked } = entitlements({ [CARL]: credit, [NELL]: credit });
+    const result = await promoteFromWaitlist({
+      session,
+      bookings: [booking({ memberId: MARY })],
+      waitlist: [left.entry, waiting(NELL)],
+      now: LATER,
+      claim,
+      newBookingId,
+    });
+    expect(asked).toEqual([NELL]);
+    expect(result.promoted.map((b) => b.memberId)).toEqual([NELL]);
+  });
+
+  it("says why it was refused", () => {
+    expect(leaveWaitlistRefusalMessage("promoted", "Ola")).toBe("Ola has already been promoted from the waitlist, so they can't be removed.");
+    expect(leaveWaitlistRefusalMessage("cleared", "Nell")).toBe("Nell is no longer waiting: the session was cancelled and its waitlist cleared.");
   });
 });
