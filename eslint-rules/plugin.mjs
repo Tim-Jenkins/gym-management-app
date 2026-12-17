@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 function projectPath(context) {
@@ -246,6 +247,102 @@ const noComments = {
   },
 };
 
+function isMemberPortalPath(projectRelativePath) {
+  return projectRelativePath.startsWith("src/app/(member-portal)/") || projectRelativePath.startsWith("src/features/member-portal/");
+}
+
+const NAMED_REEXPORT = /export\s+(type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g;
+
+function componentExports(cwd, feature) {
+  const indexFile = path.join(cwd, "src/features", feature, "index.ts");
+  const names = new Set();
+  if (!existsSync(indexFile)) return names;
+  for (const [, typeOnly, list, from] of readFileSync(indexFile, "utf8").matchAll(NAMED_REEXPORT)) {
+    if (typeOnly) continue;
+    const target = path.resolve(path.dirname(indexFile), from);
+    if (!existsSync(`${target}.tsx`) && !existsSync(path.join(target, "index.tsx"))) continue;
+    for (const entry of list.split(",")) {
+      const spec = entry.trim();
+      if (spec === "" || spec.startsWith("type ")) continue;
+      names.add(spec.split(/\s+as\s+/).at(-1).trim());
+    }
+  }
+  return names;
+}
+
+const memberPortalNoStaffUi = {
+  meta: {
+    type: "problem",
+    docs: { description: "Member-portal code never reaches staff portal UI (ADR 0002)." },
+    messages: {
+      staffComponent:
+        "'{{name}}' is a component exported by the '{{feature}}' feature, and those are staff portal UI. Member-portal code must not render staff UI (ADR 0002): build the member-facing component in src/features/member-portal/ and import only data and rules (non-component exports) from '@/features/{{feature}}'.",
+      staffRoute:
+        "'{{source}}' is part of the staff portal's routes. Member-portal code must not use staff portal UI (ADR 0002): build what the member portal needs in src/features/member-portal/.",
+    },
+    schema: [],
+  },
+  create(context) {
+    if (!isMemberPortalPath(projectPath(context))) return {};
+    const componentsByFeature = new Map();
+    function componentsOf(feature) {
+      if (!componentsByFeature.has(feature)) componentsByFeature.set(feature, componentExports(context.cwd, feature));
+      return componentsByFeature.get(feature);
+    }
+    function staffFeatureOf(source) {
+      const target = resolveToProjectPath(context, source.value);
+      if (target === null) return null;
+      if (target.startsWith("src/app/(staff-portal)/")) {
+        context.report({ node: source, messageId: "staffRoute", data: { source: source.value } });
+        return null;
+      }
+      const match = /^src\/features\/([^/]+)(\/index(\.ts)?)?$/.exec(target);
+      return match && match[1] !== "member-portal" ? match[1] : null;
+    }
+    function check(source, names) {
+      const feature = staffFeatureOf(source);
+      if (feature === null) return;
+      const components = componentsOf(feature);
+      for (const { node, name, imported } of names) {
+        if (imported === "*" ? components.size > 0 : components.has(imported)) {
+          context.report({ node, messageId: "staffComponent", data: { name, feature } });
+        }
+      }
+    }
+    return {
+      ImportDeclaration(node) {
+        if (node.importKind === "type") {
+          staffFeatureOf(node.source);
+          return;
+        }
+        check(
+          node.source,
+          node.specifiers
+            .filter((spec) => spec.importKind !== "type")
+            .map((spec) => {
+              if (spec.type === "ImportNamespaceSpecifier") return { node: spec, name: `* as ${spec.local.name}`, imported: "*" };
+              if (spec.type === "ImportDefaultSpecifier") return { node: spec, name: spec.local.name, imported: "default" };
+              return { node: spec, name: spec.imported.name, imported: spec.imported.name };
+            }),
+        );
+      },
+      ExportNamedDeclaration(node) {
+        if (!node.source || node.exportKind === "type") return;
+        check(
+          node.source,
+          node.specifiers.filter((spec) => spec.exportKind !== "type").map((spec) => ({ node: spec, name: spec.local.name, imported: spec.local.name })),
+        );
+      },
+      ExportAllDeclaration(node) {
+        check(node.source, [{ node, name: "*", imported: "*" }]);
+      },
+      ImportExpression(node) {
+        if (node.source.type === "Literal" && typeof node.source.value === "string") check(node.source, [{ node, name: "import()", imported: "*" }]);
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "kitchen" },
   rules: {
@@ -256,5 +353,6 @@ export default {
     "no-use-effect": noUseEffect,
     "no-imperative-timers": noImperativeTimers,
     "no-comments": noComments,
+    "member-portal-no-staff-ui": memberPortalNoStaffUi,
   },
 };
