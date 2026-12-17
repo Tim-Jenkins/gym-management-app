@@ -1,20 +1,9 @@
-import { readBookings, readWaitlist } from "@/features/bookings";
+import { memberPlace, readBookings, readWaitlist } from "@/features/bookings";
 import { listClassTypes } from "@/features/class-types";
 import { formatStart, isCancelled, listSessions, sessionStartsAt } from "@/features/sessions";
-import { isUpcoming, scheduleAvailability, type YourPlace } from "./model";
+import { availabilityLabel, isUpcoming, yourPlaceLabel } from "./model";
 import { requireMember } from "./server/signed-in-member";
 import { ScheduleChoiceForm } from "./ui/ScheduleChoiceForm";
-
-function yourPlaceLabel(place: YourPlace): string | undefined {
-  switch (place.kind) {
-    case "booked":
-      return "You're booked";
-    case "waiting":
-      return `You're on the waitlist, position ${String(place.position)}`;
-    case "none":
-      return undefined;
-  }
-}
 
 export async function PortalSchedulePage() {
   const member = await requireMember();
@@ -34,8 +23,8 @@ export async function PortalSchedulePage() {
           {upcoming.map(({ session, facts }) => {
             const classTypeName = classTypeNames.get(session.classTypeId) ?? "Class";
             const starts = formatStart(facts.startsAt);
-            const { availability, yourPlace, offer } = scheduleAvailability(facts, member.id, bookings, waitlist, now);
-            const place = yourPlaceLabel(yourPlace);
+            const place = memberPlace(facts, member.id, bookings, waitlist, now);
+            const yours = yourPlaceLabel(place.yours);
             return (
               <li key={session.id} data-testid="schedule-session">
                 <h2>{classTypeName}</h2>
@@ -43,9 +32,9 @@ export async function PortalSchedulePage() {
                   <time dateTime={session.startsAt}>{starts}</time>
                 </p>
                 <p>{`Coach: ${session.coach}`}</p>
-                <p data-testid="schedule-availability">{availability}</p>
-                {place !== undefined && <p data-testid="schedule-your-place">{place}</p>}
-                <ScheduleChoiceForm sessionId={session.id} offer={offer} sessionLabel={`${classTypeName} on ${starts}`} />
+                <p data-testid="schedule-availability">{availabilityLabel(facts, place)}</p>
+                {yours !== undefined && <p data-testid="schedule-your-place">{yours}</p>}
+                <ScheduleChoiceForm sessionId={session.id} offer={place.offer} sessionLabel={`${classTypeName} on ${starts}`} />
               </li>
             );
           })}

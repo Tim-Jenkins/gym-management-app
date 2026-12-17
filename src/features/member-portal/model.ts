@@ -1,16 +1,5 @@
 import { z } from "zod";
-import {
-  type Booking,
-  type BookingRefusal,
-  bookedCount,
-  isBooked,
-  type SessionFacts,
-  spotRefusal,
-  type WaitlistEntry,
-  type WaitlistRefusal,
-  waitingFor,
-  waitlistRefusal,
-} from "@/features/bookings";
+import type { BookingRefusal, MemberPlace, SessionFacts, WaitlistRefusal } from "@/features/bookings";
 import { MemberId } from "@/features/members";
 
 export const SIGNED_IN_MEMBER_COOKIE = "portal-member";
@@ -29,16 +18,6 @@ export function signedInMemberId(cookieValue: string | undefined): MemberId | un
   return parsed.success ? parsed.data : undefined;
 }
 
-export type ScheduleOffer = "book" | "waitlist" | "none";
-
-export type YourPlace = { readonly kind: "booked" } | { readonly kind: "waiting"; readonly position: number } | { readonly kind: "none" };
-
-export type ScheduleAvailability = {
-  readonly availability: string;
-  readonly yourPlace: YourPlace;
-  readonly offer: ScheduleOffer;
-};
-
 function spotsLeftLabel(spotsLeft: number): string {
   return spotsLeft === 1 ? "1 spot left" : `${String(spotsLeft)} spots left`;
 }
@@ -47,26 +26,20 @@ export function isUpcoming(session: SessionFacts, now: Date): boolean {
   return now < session.startsAt;
 }
 
-export function scheduleAvailability(
-  session: SessionFacts & { readonly id: string },
-  memberId: string,
-  bookings: readonly Booking[],
-  waitlist: readonly WaitlistEntry[],
-  now: Date,
-): ScheduleAvailability {
-  const waiting = waitingFor(waitlist, session.id);
-  const position = waiting.findIndex((entry) => entry.memberId === memberId) + 1;
-  const booked = bookings.some((booking) => booking.sessionId === session.id && booking.memberId === memberId && isBooked(booking));
-  const yourPlace: YourPlace = booked ? { kind: "booked" } : position > 0 ? { kind: "waiting", position } : { kind: "none" };
-  const spotsLeft = Math.max(0, session.capacity - bookedCount(bookings, session.id));
-  const availability = session.cancelled ? "Cancelled" : spotsLeft > 0 ? spotsLeftLabel(spotsLeft) : `Full, ${String(waiting.length)} waiting`;
-  const offer: ScheduleOffer =
-    spotRefusal(session, memberId, bookings, now) === undefined
-      ? "book"
-      : waitlistRefusal(session, memberId, bookings, waitlist, now) === undefined
-        ? "waitlist"
-        : "none";
-  return { availability, yourPlace, offer };
+export function availabilityLabel(session: Pick<SessionFacts, "cancelled">, place: Pick<MemberPlace, "spotsLeft" | "waiting">): string {
+  if (session.cancelled) return "Cancelled";
+  return place.spotsLeft > 0 ? spotsLeftLabel(place.spotsLeft) : `Full, ${String(place.waiting)} waiting`;
+}
+
+export function yourPlaceLabel(yours: MemberPlace["yours"]): string | undefined {
+  switch (yours.kind) {
+    case "booked":
+      return "You're booked";
+    case "waiting":
+      return `You're on the waitlist, position ${String(yours.position)}`;
+    case "none":
+      return undefined;
+  }
 }
 
 export const ScheduleChoice = z.enum(["book", "waitlist"]);

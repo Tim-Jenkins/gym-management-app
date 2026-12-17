@@ -1,3 +1,4 @@
+import { MembershipLastDaySection } from "@/features/bookings";
 import { ClassPacksSection } from "@/features/class-packs";
 import { MemberPage } from "@/features/members";
 
@@ -7,7 +8,7 @@ export default async function Page({ params }: { readonly params: Promise<{ read
   const { id } = await params;
   return (
     <>
-      <MemberPage id={id} />
+      <MemberPage id={id} endMembership={<MembershipLastDaySection memberId={id} />} />
       <ClassPacksSection memberId={id} />
     </>
   );

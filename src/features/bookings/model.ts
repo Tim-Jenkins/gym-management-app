@@ -80,6 +80,26 @@ export function withdraw(
   return { ok: true, booking: { ...booking, status, cancelledAt: now.toISOString() }, refundPackId: creditToRefund(booking, status) };
 }
 
+export function isAfterLastDay(sessionDate: string, lastDay: string): boolean {
+  return sessionDate > lastDay;
+}
+
+export function cancelledByLastDay(
+  bookings: readonly Booking[],
+  memberId: string,
+  lastDay: string,
+  sessionDate: (sessionId: string) => string | undefined,
+): Booking[] {
+  return bookings.filter((booking) => {
+    const date = sessionDate(booking.sessionId);
+    return booking.memberId === memberId && isBooked(booking) && booking.entitlement.kind === "membership" && date !== undefined && isAfterLastDay(date, lastDay);
+  });
+}
+
+export function bookingsCountLabel(count: number): string {
+  return count === 1 ? "1 booking" : `${String(count)} bookings`;
+}
+
 export const WaitlistEntryId = z.uuid().brand<"WaitlistEntryId">();
 export type WaitlistEntryId = z.infer<typeof WaitlistEntryId>;
 
@@ -123,6 +143,36 @@ function leave(entry: WaitlistEntry, status: Exclude<WaitlistStatus, "waiting">,
 function replaceEntries(waitlist: readonly WaitlistEntry[], changed: readonly WaitlistEntry[]): WaitlistEntry[] {
   const byId = new Map(changed.map((entry) => [entry.id, entry]));
   return waitlist.map((entry) => byId.get(entry.id) ?? entry);
+}
+
+export type MemberPlace = {
+  readonly spotsLeft: number;
+  readonly waiting: number;
+  readonly yours: { readonly kind: "booked" } | { readonly kind: "waiting"; readonly position: number } | { readonly kind: "none" };
+  readonly offer: "book" | "waitlist" | "none";
+};
+
+export function memberPlace(
+  session: SessionFacts & { readonly id: string },
+  memberId: string,
+  bookings: readonly Booking[],
+  waitlist: readonly WaitlistEntry[],
+  now: Date,
+): MemberPlace {
+  const waiting = waitingFor(waitlist, session.id);
+  const position = waiting.findIndex((entry) => entry.memberId === memberId) + 1;
+  const booked = bookings.some((booking) => booking.sessionId === session.id && booking.memberId === memberId && isBooked(booking));
+  return {
+    spotsLeft: Math.max(0, session.capacity - bookedCount(bookings, session.id)),
+    waiting: waiting.length,
+    yours: booked ? { kind: "booked" } : position > 0 ? { kind: "waiting", position } : { kind: "none" },
+    offer:
+      spotRefusal(session, memberId, bookings, now) === undefined
+        ? "book"
+        : waitlistRefusal(session, memberId, bookings, waitlist, now) === undefined
+          ? "waitlist"
+          : "none",
+  };
 }
 
 export function clearWaitlist(waitlist: readonly WaitlistEntry[], sessionId: string, now: Date): { readonly waitlist: WaitlistEntry[]; readonly cleared: number } {
@@ -271,6 +321,11 @@ export type JoinWaitlistResult =
 export type LeaveWaitlistResult =
   | { readonly status: "idle" }
   | { readonly status: "left" }
+  | { readonly status: "refused"; readonly message: string };
+
+export type MembershipLastDayResult =
+  | { readonly status: "idle" }
+  | { readonly status: "done"; readonly lastDay: string | null; readonly message: string }
   | { readonly status: "refused"; readonly message: string };
 
 export type CancelSessionResult =

@@ -13,6 +13,10 @@ function wallClock(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+function utcDate(date) {
+  return date.toISOString().slice(0, 10);
+}
+
 function daysFromNow(days, hours, minutes) {
   const date = new Date();
   date.setDate(date.getDate() + days);
@@ -178,7 +182,8 @@ export default {
     const grace = await addMember(page, baseUrl, evidence, { name: "Grace Hopper", email: "grace@example.com", credits: 3 });
     const nell = await addMember(page, baseUrl, evidence, { name: "Nell Ward", email: "nell@example.com" });
     await addMember(page, baseUrl, evidence, { name: "Bob Stone", email: "bob@example.com", membershipStartsOn: today });
-    const everyone = ["Ada Lovelace", "Grace Hopper", "Nell Ward", "Bob Stone"];
+    const lee = await addMember(page, baseUrl, evidence, { name: "Lee Park", email: "lee@example.com", membershipStartsOn: today, credits: 1 });
+    const everyone = ["Ada Lovelace", "Grace Hopper", "Nell Ward", "Bob Stone", "Lee Park"];
     const othersThan = (name) => everyone.filter((other) => other !== name);
 
     const kim = await scheduleSession(page, baseUrl, evidence, { startsAt: daysFromNow(2, 10, 0), coach: "Kim", capacity: 2 });
@@ -187,6 +192,8 @@ export default {
     const joy = await scheduleSession(page, baseUrl, evidence, { startsAt: daysFromNow(5, 10, 0), coach: "Joy", capacity: 1 });
     const max = await scheduleSession(page, baseUrl, evidence, { startsAt: daysFromNow(6, 10, 0), coach: "Max", capacity: 5 });
     const rae = await scheduleSession(page, baseUrl, evidence, { startsAt: daysFromNow(7, 10, 0), coach: "Rae", capacity: 1 });
+    const tom = await scheduleSession(page, baseUrl, evidence, { startsAt: daysFromNow(8, 10, 0), coach: "Tom", capacity: 5 });
+    const uma = await scheduleSession(page, baseUrl, evidence, { startsAt: daysFromNow(9, 10, 0), coach: "Uma", capacity: 5 });
     await staffBook(page, baseUrl, lou, "Bob Stone");
     await staffBook(page, baseUrl, rae, "Bob Stone");
 
@@ -203,7 +210,7 @@ export default {
     await page.waitForURL(`${baseUrl}/portal/schedule`);
     await page.getByRole("heading", { level: 1, name: "Schedule" }).waitFor();
     const coaches = (await page.getByTestId("schedule-session").allInnerTexts()).map((text) => /Coach: (\w+)/.exec(text)?.[1]);
-    expect(JSON.stringify(coaches) === JSON.stringify(["Sam", "Kim", LONG_COACH, "Ivy", "Joy", "Max", "Rae"]), `schedule lists coaches ${JSON.stringify(coaches)} out of start order`);
+    expect(JSON.stringify(coaches) === JSON.stringify(["Sam", "Kim", LONG_COACH, "Ivy", "Joy", "Max", "Rae", "Tom", "Uma"]), `schedule lists coaches ${JSON.stringify(coaches)} out of start order`);
     const kimText = await card(page, "Kim").textContent();
     expect(kimText.includes("Spin") && kimText.includes(":00"), `Kim's session does not show its class type and time: ${JSON.stringify(kimText)}`);
     await expectCard(page, "Kim", { availability: "2 spots left", yourPlace: undefined, offer: "Book" });
@@ -323,6 +330,29 @@ export default {
     );
     expect(JSON.stringify(kimWaiting) === JSON.stringify(["1. Nell Ward"]), `staff portal shows waitlist ${JSON.stringify(kimWaiting)} for Kim's session`);
     evidence.note("staff portal on Kim's session after portal bookings and waitlist", { bookings: kimRows, waitlist: kimWaiting });
+
+    const lastDay = utcDate(new Date(ivy.startsAt));
+    await staff.goto(`${baseUrl}/members/${lee.id}`);
+    const end = staff.getByRole("form", { name: "End membership", exact: true });
+    await end.getByLabel("Last day").fill(lastDay);
+    await end.getByRole("button", { name: "End membership", exact: true }).click();
+    await staff.getByRole("form", { name: "Move last day", exact: true }).getByRole("status").filter({ hasText: "Last day set to" }).waitFor({ timeout: 10_000 });
+    expect(evidence.readData("members").find((m) => m.id === lee.id)?.membership?.lastDay === lastDay, "Lee's last day was not stored");
+    await signIn(page, baseUrl, "Lee Park");
+    await openSchedule(page, baseUrl);
+    await choose(page, "Ivy", "Book");
+    await expectMessage(page, "Ivy", "status", "You're booked in on your membership.");
+    await choose(page, "Tom", "Book");
+    await expectMessage(page, "Tom", "status", "You're booked in, using 1 credit.");
+    await choose(page, "Uma", "Book");
+    await expectMessage(page, "Uma", "alert", "You have no active membership and no credits left, so you can't book.");
+    const leeBookings = evidence.readData("bookings").filter((b) => b.memberId === lee.id);
+    evidence.note("Lee's bookings with a membership last day on Ivy's session date", leeBookings);
+    expect(leeBookings.find((b) => b.sessionId === ivy.id)?.entitlement.kind === "membership", "Lee's booking on her last day did not use the membership");
+    expect(leeBookings.find((b) => b.sessionId === tom.id)?.entitlement.kind === "credit", "Lee's booking after her last day did not use a credit");
+    expect(!leeBookings.some((b) => b.sessionId === uma.id), "Lee was booked after her last day with no credits left");
+    await expectNoOtherNames(page, othersThan("Lee Park"), "Lee's schedule");
+    await evidence.step("membership-last-day-respected");
     await staff.close();
 
     const waitMs = new Date(soon.startsAt).getTime() - Date.now() + 2_000;

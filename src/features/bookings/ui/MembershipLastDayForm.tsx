@@ -1,0 +1,57 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { bookingsCountLabel, isAfterLastDay, type MembershipLastDayResult } from "../model";
+import { submitMembershipLastDay } from "../server/actions";
+
+const initial: MembershipLastDayResult = { status: "idle" };
+
+function LastDayField({ earliest, lastDay, sessionDates }: { readonly earliest: string; readonly lastDay: string | null; readonly sessionDates: readonly string[] }) {
+  const [chosen, setChosen] = useState(lastDay ?? "");
+  const willCancel = chosen === "" ? 0 : sessionDates.filter((date) => isAfterLastDay(date, chosen)).length;
+
+  return (
+    <>
+      <label>
+        Last day
+        <input
+          type="date"
+          name="lastDay"
+          min={earliest}
+          value={chosen}
+          onChange={(event) => {
+            setChosen(event.target.value);
+          }}
+        />
+      </label>
+      {chosen !== "" && (
+        <p data-testid="last-day-preview">{`This cancels ${bookingsCountLabel(willCancel)} paid by the membership after the last day.`}</p>
+      )}
+    </>
+  );
+}
+
+export function MembershipLastDayForm({
+  memberId,
+  earliest,
+  lastDay,
+  sessionDates,
+}: {
+  readonly memberId: string;
+  readonly earliest: string;
+  readonly lastDay: string | null;
+  readonly sessionDates: readonly string[];
+}) {
+  const [result, formAction, pending] = useActionState(submitMembershipLastDay.bind(null, memberId), initial);
+
+  return (
+    <form action={formAction} aria-label={lastDay === null ? "End membership" : "Move last day"} noValidate>
+      <LastDayField key={lastDay ?? "none"} earliest={earliest} lastDay={lastDay} sessionDates={sessionDates} />
+      <button type="submit" disabled={pending}>
+        {pending ? "Saving…" : lastDay === null ? "End membership" : "Move last day"}
+      </button>
+      {result.status === "done" && result.lastDay === lastDay && <p role="status">{result.message}</p>}
+      {result.status === "refused" && <p role="alert">{result.message}</p>}
+    </form>
+  );
+}

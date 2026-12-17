@@ -3,7 +3,9 @@ import {
   Booking,
   BookingId,
   bookedCount,
+  bookingsCountLabel,
   cancellationStatus,
+  cancelledByLastDay,
   clearWaitlist,
   cutoffFor,
   type Entitlement,
@@ -11,6 +13,7 @@ import {
   hasAnyBooking,
   leaveWaitlist,
   leaveWaitlistRefusalMessage,
+  memberPlace,
   promoteFromWaitlist,
   refusalMessage,
   spotRefusal,
@@ -321,5 +324,83 @@ describe("leaving a waitlist", () => {
   it("says why it was refused", () => {
     expect(leaveWaitlistRefusalMessage("promoted", "Ola")).toBe("Ola has already been promoted from the waitlist, so they can't be removed.");
     expect(leaveWaitlistRefusalMessage("cleared", "Nell")).toBe("Nell is no longer waiting: the session was cancelled and its waitlist cleared.");
+  });
+});
+
+describe("cancelledByLastDay", () => {
+  const dates = new Map([
+    [SESSION_ID, "2026-12-20"],
+    [OTHER_SESSION_ID, "2026-12-21"],
+  ]);
+  const sessionDate = (sessionId: string) => dates.get(sessionId);
+
+  const membership = { kind: "membership" };
+
+  it("picks the member's Booked membership bookings on sessions after the last day", () => {
+    const onLastDay = booking({ sessionId: SESSION_ID, entitlement: membership });
+    const after = booking({ sessionId: OTHER_SESSION_ID, entitlement: membership });
+    const withCredit = booking({ sessionId: OTHER_SESSION_ID, entitlement: { kind: "credit", packId: PACK_ID } });
+    const alreadyCancelled = booking({ sessionId: OTHER_SESSION_ID, entitlement: membership, status: "cancelled", cancelledAt: BOOKED_AT.toISOString() });
+    const someoneElse = booking({ sessionId: OTHER_SESSION_ID, entitlement: membership, memberId: ADA });
+    const all = [onLastDay, after, withCredit, alreadyCancelled, someoneElse];
+    expect(cancelledByLastDay(all, MARY, "2026-12-20", sessionDate)).toEqual([after]);
+    expect(cancelledByLastDay(all, MARY, "2026-12-19", sessionDate)).toEqual([onLastDay, after]);
+    expect(cancelledByLastDay(all, MARY, "2026-12-21", sessionDate)).toEqual([]);
+  });
+
+  it("counts bookings in words", () => {
+    expect(bookingsCountLabel(0)).toBe("0 bookings");
+    expect(bookingsCountLabel(1)).toBe("1 booking");
+    expect(bookingsCountLabel(3)).toBe("3 bookings");
+  });
+});
+
+describe("memberPlace", () => {
+  const now = new Date("2026-12-17T09:00:00Z");
+  const session = { id: "5a9b1c2d-0000-4000-8000-000000000001", startsAt: new Date("2026-12-19T10:00:00Z"), capacity: 2, cancelled: false };
+  const me = "5a9b1c2d-0000-4000-8000-0000000000aa";
+  const other = "5a9b1c2d-0000-4000-8000-0000000000bb";
+  const third = "5a9b1c2d-0000-4000-8000-0000000000cc";
+
+  function held(memberId: string, status: Booking["status"] = "booked"): Booking {
+    return Booking.parse({
+      id: crypto.randomUUID(),
+      sessionId: session.id,
+      memberId,
+      entitlement: { kind: "membership" },
+      status,
+      bookedAt: now.toISOString(),
+      cancelledAt: status === "booked" ? null : now.toISOString(),
+    });
+  }
+
+  function waits(memberId: string): WaitlistEntry {
+    return WaitlistEntry.parse({ id: crypto.randomUUID(), sessionId: session.id, memberId, status: "waiting", joinedAt: now.toISOString(), leftAt: null });
+  }
+
+  it("offers booking and counts spots left, ignoring cancelled bookings", () => {
+    expect(memberPlace(session, me, [held(other, "cancelled")], [], now)).toEqual({ spotsLeft: 2, waiting: 0, yours: { kind: "none" }, offer: "book" });
+  });
+
+  it("offers a booked member nothing more", () => {
+    expect(memberPlace(session, me, [held(me)], [], now)).toEqual({ spotsLeft: 1, waiting: 0, yours: { kind: "booked" }, offer: "none" });
+  });
+
+  it("offers the waitlist on a full session", () => {
+    expect(memberPlace(session, me, [held(other), held(third)], [waits(third)], now)).toEqual({ spotsLeft: 0, waiting: 1, yours: { kind: "none" }, offer: "waitlist" });
+  });
+
+  it("gives a waiting member their position and no second offer", () => {
+    expect(memberPlace(session, me, [held(other), held(third)], [waits(other), waits(me)], now)).toEqual({
+      spotsLeft: 0,
+      waiting: 2,
+      yours: { kind: "waiting", position: 2 },
+      offer: "none",
+    });
+  });
+
+  it("offers nothing on a cancelled or started session", () => {
+    expect(memberPlace({ ...session, cancelled: true }, me, [], [], now).offer).toBe("none");
+    expect(memberPlace(session, me, [], [], session.startsAt).offer).toBe("none");
   });
 });

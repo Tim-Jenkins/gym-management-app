@@ -9,6 +9,7 @@ export type MembershipPlan = z.infer<typeof MembershipPlan>;
 export const Membership = z.object({
   plan: MembershipPlan,
   startsOn: z.iso.date(),
+  lastDay: z.iso.date().nullable().default(null),
 });
 export type Membership = z.infer<typeof Membership>;
 
@@ -24,12 +25,12 @@ type NewMemberField = keyof z.infer<typeof NewMemberFields>;
 export type NewMemberFieldErrors = Partial<Record<NewMemberField, string>>;
 
 const MembershipRequest = NewMemberFields.pick({ plan: true, startsOn: true });
-const MembershipStart = z.iso.date();
+const MembershipDate = z.iso.date();
 
 export type NewMember = {
   readonly name: string;
   readonly email: string;
-  readonly membership: Membership | null;
+  readonly membership: MembershipStart | null;
 };
 
 export const Member = z.object({
@@ -51,7 +52,7 @@ const MemberStoredBeforeStartDates = z
   })
   .transform(({ plan, ...member }): Member => ({
     ...member,
-    membership: { plan, startsOn: utcDate(new Date(member.joinedAt)) },
+    membership: { plan, startsOn: utcDate(new Date(member.joinedAt)), lastDay: null },
   }));
 
 export const StoredMember = z.union([Member, MemberStoredBeforeStartDates]);
@@ -76,7 +77,7 @@ export function parseNewMember(
     }
   }
   const choice = MembershipRequest.safeParse(input);
-  const start = choice.success && choice.data.plan !== "none" ? MembershipStart.safeParse(choice.data.startsOn) : null;
+  const start = choice.success && choice.data.plan !== "none" ? MembershipDate.safeParse(choice.data.startsOn) : null;
   if (start !== null && !start.success) fieldErrors.startsOn = "Enter the membership start date";
   if (!result.success || (start !== null && !start.success)) return { ok: false, fieldErrors };
   const { name, email, plan } = result.data;
@@ -88,8 +89,18 @@ export function utcDate(at: Date): string {
   return at.toISOString().slice(0, 10);
 }
 
+export function coversDate(membership: Membership, date: string): boolean {
+  return membership.startsOn <= date && (membership.lastDay === null || date <= membership.lastDay);
+}
+
 export function hasActiveMembership(member: Member, at: Date): boolean {
-  return member.membership !== null && member.membership.startsOn <= utcDate(at);
+  return member.membership !== null && coversDate(member.membership, utcDate(at));
+}
+
+export function currentMembership(member: Member, today: string): Membership | null {
+  const { membership } = member;
+  if (membership === null) return null;
+  return membership.lastDay !== null && membership.lastDay < today ? null : membership;
 }
 
 export function formatDate(isoDate: string): string {
@@ -99,10 +110,87 @@ export function formatDate(isoDate: string): string {
 }
 
 export function membershipStatus(member: Member, at: Date): string {
-  if (member.membership === null) return "No membership";
-  if (hasActiveMembership(member, at)) return "Active";
-  return `Starts ${formatDate(member.membership.startsOn)}`;
+  const { membership } = member;
+  if (membership === null) return "No membership";
+  if (currentMembership(member, utcDate(at)) === null && membership.lastDay !== null) return `Ended ${formatDate(membership.lastDay)}`;
+  if (!hasActiveMembership(member, at)) return `Starts ${formatDate(membership.startsOn)}`;
+  return membership.lastDay === null ? "Active" : `Active until ${formatDate(membership.lastDay)}`;
 }
+
+export type MembershipChangeRefusal = "has-membership" | "no-membership" | "same-plan" | "before-today" | "before-start";
+
+export type MembershipChange = { readonly ok: true; readonly member: Member } | { readonly ok: false; readonly reason: MembershipChangeRefusal };
+
+export type MembershipStart = { readonly plan: MembershipPlan; readonly startsOn: string };
+
+export function startMembership(member: Member, start: MembershipStart, today: string): MembershipChange {
+  if (member.membership !== null && currentMembership(member, today) !== null) return { ok: false, reason: "has-membership" };
+  if (start.startsOn < today) return { ok: false, reason: "before-today" };
+  return { ok: true, member: { ...member, membership: { ...start, lastDay: null } } };
+}
+
+export function switchPlan(member: Member, plan: MembershipPlan, today: string): MembershipChange {
+  const membership = currentMembership(member, today);
+  if (membership === null) return { ok: false, reason: "no-membership" };
+  if (membership.plan === plan) return { ok: false, reason: "same-plan" };
+  return { ok: true, member: { ...member, membership: { ...membership, plan } } };
+}
+
+export function setLastDay(member: Member, lastDay: string | null, today: string): MembershipChange {
+  const membership = currentMembership(member, today);
+  if (membership === null) return { ok: false, reason: "no-membership" };
+  if (lastDay !== null && lastDay < today) return { ok: false, reason: "before-today" };
+  if (lastDay !== null && lastDay < membership.startsOn) return { ok: false, reason: "before-start" };
+  return { ok: true, member: { ...member, membership: { ...membership, lastDay } } };
+}
+
+export function membershipChangeRefusalMessage(refusal: MembershipChangeRefusal, member: Member): string {
+  switch (refusal) {
+    case "has-membership":
+      return `${member.name} already has a membership. Switch its plan or end it instead.`;
+    case "no-membership":
+      return `${member.name} has no current membership.`;
+    case "same-plan":
+      return `${member.name} is already on this plan.`;
+    case "before-today":
+      return "Choose today or a later date.";
+    case "before-start":
+      return member.membership === null
+        ? "The last day can't be before the membership starts."
+        : `The last day can't be before the membership starts on ${formatDate(member.membership.startsOn)}.`;
+  }
+}
+
+export type MembershipStartFieldErrors = Partial<Record<keyof MembershipStart, string>>;
+
+export function parseMembershipStart(
+  input: unknown,
+): { readonly ok: true; readonly value: MembershipStart } | { readonly ok: false; readonly fieldErrors: MembershipStartFieldErrors } {
+  const fields = z.object({ plan: z.unknown(), startsOn: z.unknown() }).safeParse(input);
+  const plan = MembershipPlan.safeParse(fields.success ? fields.data.plan : undefined);
+  const startsOn = MembershipDate.safeParse(fields.success ? fields.data.startsOn : undefined);
+  const fieldErrors: MembershipStartFieldErrors = {};
+  if (!plan.success) fieldErrors.plan = "Choose monthly or annual";
+  if (!startsOn.success) fieldErrors.startsOn = "Enter the membership start date";
+  if (!plan.success || !startsOn.success) return { ok: false, fieldErrors };
+  return { ok: true, value: { plan: plan.data, startsOn: startsOn.data } };
+}
+
+export function parseMembershipDate(input: unknown): string | undefined {
+  const parsed = MembershipDate.safeParse(input);
+  return parsed.success ? parsed.data : undefined;
+}
+
+export function parseMembershipPlan(input: unknown): MembershipPlan | undefined {
+  const parsed = MembershipPlan.safeParse(input);
+  return parsed.success ? parsed.data : undefined;
+}
+
+export type MembershipFormResult =
+  | { readonly status: "idle" }
+  | { readonly status: "done"; readonly message: string }
+  | { readonly status: "invalid"; readonly fieldErrors: MembershipStartFieldErrors }
+  | { readonly status: "refused"; readonly message: string };
 
 export function sortByNewest(members: readonly Member[]): Member[] {
   return [...members].sort((a, b) => b.joinedAt.localeCompare(a.joinedAt));

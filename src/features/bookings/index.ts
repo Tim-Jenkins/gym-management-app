@@ -1,16 +1,12 @@
 export {
-  Booking,
   type BookingRefusal,
-  bookedCount,
-  isBooked,
+  type MemberPlace,
+  memberPlace,
   type SessionFacts,
-  spotRefusal,
-  WaitlistEntry,
   type WaitlistRefusal,
-  waitingFor,
-  waitlistRefusal,
 } from "./model";
+export { MembershipLastDaySection } from "./MembershipLastDaySection";
 export { submitSessionChanges } from "./server/actions";
-export { bookMember, joinWaitlist } from "./server/operations";
+export { bookMember, changeMembershipLastDay, joinWaitlist } from "./server/operations";
 export { readBookings, readWaitlist } from "./server/repository";
 export { SessionBookingsSection } from "./SessionBookingsSection";

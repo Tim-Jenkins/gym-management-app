@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getMember } from "@/features/members";
+import { formatDate, getMember, membershipChangeRefusalMessage, parseMembershipDate } from "@/features/members";
 import { type EditSessionResult, SessionId } from "@/features/sessions";
 import {
   BookingId,
@@ -10,12 +10,22 @@ import {
   type CancelSessionResult,
   type JoinWaitlistResult,
   type LeaveWaitlistResult,
+  bookingsCountLabel,
+  type MembershipLastDayResult,
   leaveWaitlistRefusalMessage,
   refusalMessage,
   WaitlistEntryId,
   waitlistRefusalMessage,
 } from "../model";
-import { bookMember, cancelBooking, cancelSessionAndBookings, editSessionWithBookings, joinWaitlist, leaveWaitlistEntry } from "./operations";
+import {
+  bookMember,
+  cancelBooking,
+  cancelSessionAndBookings,
+  changeMembershipLastDay,
+  editSessionWithBookings,
+  joinWaitlist,
+  leaveWaitlistEntry,
+} from "./operations";
 
 function refreshSession(sessionId: string): void {
   revalidatePath("/sessions");
@@ -107,4 +117,28 @@ export async function submitWaitlistLeave(entryId: string): Promise<LeaveWaitlis
   }
   refreshSession(result.entry.sessionId);
   return { status: "left" };
+}
+
+async function saveLastDay(memberId: string, lastDay: string | null): Promise<MembershipLastDayResult> {
+  const result = await changeMembershipLastDay(memberId, lastDay, new Date());
+  if (!result.ok) {
+    const member = await getMember(memberId);
+    const message = result.reason === "missing-member" || member === undefined ? "This member no longer exists." : membershipChangeRefusalMessage(result.reason, member);
+    return { status: "refused", message };
+  }
+  revalidatePath("/members");
+  for (const id of new Set([memberId, ...result.promotedMemberIds])) revalidatePath(`/members/${id}`);
+  for (const sessionId of new Set(result.cancelled.map((booking) => booking.sessionId))) refreshSession(sessionId);
+  if (lastDay === null) return { status: "done", lastDay, message: "Last day removed. The membership has no end." };
+  return { status: "done", lastDay, message: `Last day set to ${formatDate(lastDay)}. Cancelled ${bookingsCountLabel(result.cancelled.length)}.` };
+}
+
+export async function submitMembershipLastDay(memberId: string, _previous: MembershipLastDayResult, form: FormData): Promise<MembershipLastDayResult> {
+  const lastDay = parseMembershipDate(form.get("lastDay"));
+  if (lastDay === undefined) return { status: "refused", message: "Enter the last day" };
+  return saveLastDay(memberId, lastDay);
+}
+
+export async function submitLastDayRemoval(memberId: string): Promise<MembershipLastDayResult> {
+  return saveLastDay(memberId, null);
 }

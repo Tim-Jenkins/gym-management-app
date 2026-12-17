@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Booking, type BookingRefusal, WaitlistEntry, type WaitlistRefusal } from "@/features/bookings";
-import { bookingRefusalForMember, isUpcoming, leavesSchedule, scheduleAvailability, scheduleChoiceResult, signedInMemberId, waitlistRefusalForMember } from "./model";
+import type { BookingRefusal, WaitlistRefusal } from "@/features/bookings";
+import { availabilityLabel, bookingRefusalForMember, isUpcoming, leavesSchedule, yourPlaceLabel, scheduleChoiceResult, signedInMemberId, waitlistRefusalForMember } from "./model";
 
 describe("signedInMemberId", () => {
   it("reads a member id from the sign-in cookie", () => {
@@ -18,61 +18,26 @@ describe("signedInMemberId", () => {
   });
 });
 
-describe("scheduleAvailability", () => {
-  const now = new Date("2026-12-17T09:00:00Z");
-  const session = { id: "5a9b1c2d-0000-4000-8000-000000000001", startsAt: new Date("2026-12-19T10:00:00Z"), capacity: 2, cancelled: false };
-  const me = "5a9b1c2d-0000-4000-8000-0000000000aa";
-  const other = "5a9b1c2d-0000-4000-8000-0000000000bb";
-  const third = "5a9b1c2d-0000-4000-8000-0000000000cc";
-
-  function booking(memberId: string, status: Booking["status"] = "booked"): Booking {
-    return Booking.parse({
-      id: crypto.randomUUID(),
-      sessionId: session.id,
-      memberId,
-      entitlement: { kind: "membership" },
-      status,
-      bookedAt: now.toISOString(),
-      cancelledAt: status === "booked" ? null : now.toISOString(),
-    });
-  }
-
-  function waiting(memberId: string): WaitlistEntry {
-    return WaitlistEntry.parse({ id: crypto.randomUUID(), sessionId: session.id, memberId, status: "waiting", joinedAt: now.toISOString(), leftAt: null });
-  }
-
-  it("offers booking and counts spots left, ignoring cancelled bookings", () => {
-    expect(scheduleAvailability(session, me, [booking(other, "cancelled")], [], now)).toEqual({ availability: "2 spots left", yourPlace: { kind: "none" }, offer: "book" });
-    expect(scheduleAvailability(session, me, [booking(other)], [], now).availability).toBe("1 spot left");
+describe("schedule labels", () => {
+  it("shows spots left, or how many are waiting once full", () => {
+    expect(availabilityLabel({ cancelled: false }, { spotsLeft: 2, waiting: 0 })).toBe("2 spots left");
+    expect(availabilityLabel({ cancelled: false }, { spotsLeft: 1, waiting: 0 })).toBe("1 spot left");
+    expect(availabilityLabel({ cancelled: false }, { spotsLeft: 0, waiting: 0 })).toBe("Full, 0 waiting");
+    expect(availabilityLabel({ cancelled: false }, { spotsLeft: 0, waiting: 3 })).toBe("Full, 3 waiting");
+    expect(availabilityLabel({ cancelled: true }, { spotsLeft: 4, waiting: 0 })).toBe("Cancelled");
   });
 
-  it("shows a booked member their place and offers nothing more", () => {
-    expect(scheduleAvailability(session, me, [booking(me)], [], now)).toEqual({ availability: "1 spot left", yourPlace: { kind: "booked" }, offer: "none" });
-  });
-
-  it("offers the waitlist on a full session and says how many are waiting", () => {
-    expect(scheduleAvailability(session, me, [booking(other), booking(third)], [waiting(third)], now)).toEqual({
-      availability: "Full, 1 waiting",
-      yourPlace: { kind: "none" },
-      offer: "waitlist",
-    });
-  });
-
-  it("gives a waiting member their position and no second offer", () => {
-    expect(scheduleAvailability(session, me, [booking(other), booking(third)], [waiting(other), waiting(me)], now)).toEqual({
-      availability: "Full, 2 waiting",
-      yourPlace: { kind: "waiting", position: 2 },
-      offer: "none",
-    });
-  });
-
-  it("offers nothing on a cancelled session", () => {
-    expect(scheduleAvailability({ ...session, cancelled: true }, me, [], [], now)).toEqual({ availability: "Cancelled", yourPlace: { kind: "none" }, offer: "none" });
+  it("tells the member their own place", () => {
+    expect(yourPlaceLabel({ kind: "booked" })).toBe("You're booked");
+    expect(yourPlaceLabel({ kind: "waiting", position: 2 })).toBe("You're on the waitlist, position 2");
+    expect(yourPlaceLabel({ kind: "none" })).toBeUndefined();
   });
 
   it("counts a session as upcoming only until it starts", () => {
-    expect(isUpcoming(session, now)).toBe(true);
-    expect(isUpcoming(session, session.startsAt)).toBe(false);
+    const startsAt = new Date("2026-12-19T10:00:00Z");
+    const session = { startsAt, capacity: 2, cancelled: false };
+    expect(isUpcoming(session, new Date("2026-12-17T09:00:00Z"))).toBe(true);
+    expect(isUpcoming(session, startsAt)).toBe(false);
   });
 });
 

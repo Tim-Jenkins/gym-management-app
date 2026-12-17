@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  currentMembership,
   hasActiveMembership,
   Member,
   memberCountLabel,
   membershipStatus,
+  membershipChangeRefusalMessage,
+  parseMembershipStart,
   parseNewMember,
+  setLastDay,
   sortByNewest,
+  startMembership,
   StoredMember,
+  switchPlan,
 } from "./model";
 
 const ada = {
@@ -65,13 +71,18 @@ describe("parseNewMember", () => {
 describe("StoredMember", () => {
   it("loads a member stored before start dates as active from the day they joined", () => {
     const member = StoredMember.parse({ ...ada, plan: "monthly" });
-    expect(member.membership).toEqual({ plan: "monthly", startsOn: "2026-03-10" });
+    expect(member.membership).toEqual({ plan: "monthly", startsOn: "2026-03-10", lastDay: null });
     expect(hasActiveMembership(member, new Date("2026-03-09T23:59:59.999Z"))).toBe(false);
     expect(hasActiveMembership(member, new Date("2026-03-10T00:00:00.000Z"))).toBe(true);
   });
 
+  it("loads a membership stored before last days as having none", () => {
+    const stored = { ...ada, membership: { plan: "annual", startsOn: "2027-01-01" } };
+    expect(StoredMember.parse(stored).membership).toEqual({ plan: "annual", startsOn: "2027-01-01", lastDay: null });
+  });
+
   it("loads members with and without a membership unchanged", () => {
-    const withMembership = { ...ada, membership: { plan: "annual", startsOn: "2027-01-01" } };
+    const withMembership = { ...ada, membership: { plan: "annual", startsOn: "2027-01-01", lastDay: "2027-06-30" } };
     expect(StoredMember.parse(withMembership)).toEqual(withMembership);
     expect(StoredMember.parse({ ...ada, membership: null })).toEqual({ ...ada, membership: null });
   });
@@ -95,7 +106,27 @@ describe("hasActiveMembership", () => {
   });
 });
 
+describe("hasActiveMembership with a last day", () => {
+  const member = Member.parse({ ...ada, membership: { plan: "monthly", startsOn: "2027-01-01", lastDay: "2027-01-31" } });
+
+  it("covers the whole last day and nothing after it", () => {
+    expect(hasActiveMembership(member, new Date("2027-01-31T23:59:59.999Z"))).toBe(true);
+    expect(hasActiveMembership(member, new Date("2027-02-01T00:00:00.000Z"))).toBe(false);
+  });
+
+  it("is current until the last day passes", () => {
+    expect(currentMembership(member, "2027-01-31")).not.toBeNull();
+    expect(currentMembership(member, "2027-02-01")).toBeNull();
+  });
+});
+
 describe("membershipStatus", () => {
+  it("shows the last day while active, then that the membership ended", () => {
+    const member = Member.parse({ ...ada, membership: { plan: "annual", startsOn: "2027-01-01", lastDay: "2027-01-31" } });
+    expect(membershipStatus(member, new Date("2027-01-31T12:00:00.000Z"))).toBe("Active until 31 Jan 2027");
+    expect(membershipStatus(member, new Date("2027-02-01T12:00:00.000Z"))).toBe("Ended 31 Jan 2027");
+  });
+
   it("shows when a future membership starts, then that it is active", () => {
     const member = Member.parse({ ...ada, membership: { plan: "annual", startsOn: "2027-01-01" } });
     expect(membershipStatus(member, new Date("2026-12-31T12:00:00.000Z"))).toBe("Starts 1 Jan 2027");
@@ -123,5 +154,86 @@ describe("memberCountLabel", () => {
   it("uses the plural for more than one member", () => {
     expect(memberCountLabel(2)).toBe("2 members");
     expect(memberCountLabel(12)).toBe("12 members");
+  });
+});
+
+const TODAY = "2027-03-10";
+const member = (membership: unknown) => Member.parse({ ...ada, membership });
+
+describe("startMembership", () => {
+  it("starts a membership today or later for a member with none", () => {
+    const result = startMembership(member(null), { plan: "annual", startsOn: TODAY }, TODAY);
+    expect(result.ok && result.member.membership).toEqual({ plan: "annual", startsOn: TODAY, lastDay: null });
+  });
+
+  it("refuses a start date before today", () => {
+    expect(startMembership(member(null), { plan: "annual", startsOn: "2027-03-09" }, TODAY)).toEqual({ ok: false, reason: "before-today" });
+  });
+
+  it("refuses while a membership is current, even one ending later", () => {
+    const ending = member({ plan: "monthly", startsOn: "2027-01-01", lastDay: TODAY });
+    expect(startMembership(ending, { plan: "annual", startsOn: TODAY }, TODAY)).toEqual({ ok: false, reason: "has-membership" });
+  });
+
+  it("replaces a membership whose last day has passed", () => {
+    const ended = member({ plan: "monthly", startsOn: "2027-01-01", lastDay: "2027-03-09" });
+    const result = startMembership(ended, { plan: "monthly", startsOn: TODAY }, TODAY);
+    expect(result.ok && result.member.membership).toEqual({ plan: "monthly", startsOn: TODAY, lastDay: null });
+  });
+});
+
+describe("switchPlan", () => {
+  it("changes only the plan, keeping the start date and last day", () => {
+    const result = switchPlan(member({ plan: "monthly", startsOn: "2027-01-01", lastDay: "2027-04-01" }), "annual", TODAY);
+    expect(result.ok && result.member.membership).toEqual({ plan: "annual", startsOn: "2027-01-01", lastDay: "2027-04-01" });
+  });
+
+  it("refuses with no current membership or the same plan", () => {
+    expect(switchPlan(member(null), "annual", TODAY)).toEqual({ ok: false, reason: "no-membership" });
+    expect(switchPlan(member({ plan: "monthly", startsOn: "2027-01-01", lastDay: "2027-03-09" }), "annual", TODAY)).toEqual({ ok: false, reason: "no-membership" });
+    expect(switchPlan(member({ plan: "annual", startsOn: "2027-01-01" }), "annual", TODAY)).toEqual({ ok: false, reason: "same-plan" });
+  });
+});
+
+describe("setLastDay", () => {
+  const open = member({ plan: "monthly", startsOn: "2027-01-01" });
+
+  it("sets a last day today or later, then moves or removes it", () => {
+    const ended = setLastDay(open, TODAY, TODAY);
+    expect(ended.ok && ended.member.membership?.lastDay).toBe(TODAY);
+    if (!ended.ok) return;
+    const moved = setLastDay(ended.member, "2027-05-01", TODAY);
+    expect(moved.ok && moved.member.membership?.lastDay).toBe("2027-05-01");
+    const removed = setLastDay(ended.member, null, TODAY);
+    expect(removed.ok && removed.member.membership?.lastDay).toBeNull();
+  });
+
+  it("refuses a day before today or before the membership starts", () => {
+    expect(setLastDay(open, "2027-03-09", TODAY)).toEqual({ ok: false, reason: "before-today" });
+    expect(setLastDay(member({ plan: "monthly", startsOn: "2027-04-01" }), "2027-03-20", TODAY)).toEqual({ ok: false, reason: "before-start" });
+  });
+
+  it("can't change a last day that has passed, or a missing membership", () => {
+    expect(setLastDay(member({ plan: "monthly", startsOn: "2027-01-01", lastDay: "2027-03-09" }), null, TODAY)).toEqual({ ok: false, reason: "no-membership" });
+    expect(setLastDay(member(null), TODAY, TODAY)).toEqual({ ok: false, reason: "no-membership" });
+  });
+
+  it("explains a start-date refusal with the start date", () => {
+    expect(membershipChangeRefusalMessage("before-start", member({ plan: "monthly", startsOn: "2027-04-01" }))).toBe(
+      "The last day can't be before the membership starts on 1 Apr 2027.",
+    );
+  });
+});
+
+describe("parseMembershipStart", () => {
+  it("accepts a plan and a start date", () => {
+    expect(parseMembershipStart({ plan: "monthly", startsOn: TODAY })).toEqual({ ok: true, value: { plan: "monthly", startsOn: TODAY } });
+  });
+
+  it("reports a missing plan and start date", () => {
+    expect(parseMembershipStart({ plan: "none", startsOn: "" })).toEqual({
+      ok: false,
+      fieldErrors: { plan: "Choose monthly or annual", startsOn: "Enter the membership start date" },
+    });
   });
 });
