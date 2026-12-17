@@ -36,6 +36,17 @@ describe("loadDemoDataIntoEmptyGym", () => {
     expect((await listSessions()).length).toBe(24);
   });
 
+  it("keeps members added while demo data is loading its members", async () => {
+    const loading = loadDemoDataIntoEmptyGym(new Date());
+    while ((await listMembers()).length === 0) await new Promise((resolve) => setImmediate(resolve));
+    const added = await Promise.all(
+      ["one", "two", "three"].map((name) => addMember({ name: `Real ${name}`, email: `${name}@example.com`, membership: null })),
+    );
+    expect(await loading).toMatchObject({ ok: true });
+    expect(added.every((result) => result.ok)).toBe(true);
+    expect((await listMembers()).length).toBe(15);
+  });
+
   it("loads nothing into a gym that already has a member", async () => {
     await addMember({ name: "Real Person", email: "real@example.com", membership: null });
     expect(await loadDemoDataIntoEmptyGym(new Date())).toEqual({ ok: false });
