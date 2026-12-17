@@ -1,0 +1,7 @@
+:root { font-family: system-ui, sans-serif; color: #1a1a1a; }
+body { margin: 0 auto; max-width: 480px; padding: 16px; overflow-wrap: anywhere; }
+nav[aria-label="Portal"] { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+nav[aria-label="Portal"] form { margin: 0; }
+button { font: inherit; min-height: 44px; padding: 8px 16px; }
+.member-choices { display: grid; gap: 8px; }
+.member-choices button { width: 100%; text-align: left; }

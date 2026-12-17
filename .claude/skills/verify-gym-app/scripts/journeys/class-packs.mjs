@@ -22,7 +22,7 @@ async function expectAlert(form, message) {
 
 export default {
   description: "From a member's page staff sell class packs of 1-50 credits; bad sizes are refused; the page shows the total balance and each pack's remaining credits.",
-  covers: ["src/features/class-packs/", "src/app/members/[id]/"],
+  covers: ["src/features/class-packs/", "src/app/(staff-portal)/members/[id]/"],
   async run({ page, baseUrl, evidence }) {
     await page.goto(`${baseUrl}/members`);
     const addMember = page.getByRole("form", { name: "Add member" });

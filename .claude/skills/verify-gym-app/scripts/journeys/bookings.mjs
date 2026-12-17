@@ -133,7 +133,7 @@ function storedBookings(evidence, session) {
 export default {
   description:
     "Bookings: book on a membership or a credit, refuse with no entitlement / already booked / full / cancelled / started, cancel before the cutoff (credit back) and after it (credit forfeited), cancel a session (every booking cancelled, credits back), and session edits limited by bookings.",
-  covers: ["src/features/bookings/", "src/app/sessions/[id]/"],
+  covers: ["src/features/bookings/", "src/app/(staff-portal)/sessions/[id]/"],
   async run({ page, baseUrl, evidence }) {
     const today = new Date().toISOString().slice(0, 10);
     await addClassType(page, baseUrl);
