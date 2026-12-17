@@ -1,6 +1,17 @@
-export { type Booking, BookingId, cancellationStatus, type WaitlistEntry, WaitlistEntryId } from "./model";
+export {
+  type Booking,
+  BookingId,
+  type BookingRefusal,
+  cancellationStatus,
+  type MemberPlace,
+  memberPlace,
+  type SessionFacts,
+  type WaitlistEntry,
+  WaitlistEntryId,
+  type WaitlistRefusal,
+} from "./model";
 export { MembershipLastDaySection } from "./MembershipLastDaySection";
 export { submitSessionChanges } from "./server/actions";
-export { changeMembershipLastDay } from "./server/operations";
-export { storeSeedBookings } from "./server/repository";
+export { bookMember, changeMembershipLastDay, joinWaitlist } from "./server/operations";
+export { readBookings, readWaitlist, storeSeedBookings } from "./server/repository";
 export { SessionBookingsSection } from "./SessionBookingsSection";

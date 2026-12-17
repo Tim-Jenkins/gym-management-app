@@ -145,6 +145,36 @@ function replaceEntries(waitlist: readonly WaitlistEntry[], changed: readonly Wa
   return waitlist.map((entry) => byId.get(entry.id) ?? entry);
 }
 
+export type MemberPlace = {
+  readonly spotsLeft: number;
+  readonly waiting: number;
+  readonly yours: { readonly kind: "booked" } | { readonly kind: "waiting"; readonly position: number } | { readonly kind: "none" };
+  readonly offer: "book" | "waitlist" | "none";
+};
+
+export function memberPlace(
+  session: SessionFacts & { readonly id: string },
+  memberId: string,
+  bookings: readonly Booking[],
+  waitlist: readonly WaitlistEntry[],
+  now: Date,
+): MemberPlace {
+  const waiting = waitingFor(waitlist, session.id);
+  const position = waiting.findIndex((entry) => entry.memberId === memberId) + 1;
+  const booked = bookings.some((booking) => booking.sessionId === session.id && booking.memberId === memberId && isBooked(booking));
+  return {
+    spotsLeft: Math.max(0, session.capacity - bookedCount(bookings, session.id)),
+    waiting: waiting.length,
+    yours: booked ? { kind: "booked" } : position > 0 ? { kind: "waiting", position } : { kind: "none" },
+    offer:
+      spotRefusal(session, memberId, bookings, now) === undefined
+        ? "book"
+        : waitlistRefusal(session, memberId, bookings, waitlist, now) === undefined
+          ? "waitlist"
+          : "none",
+  };
+}
+
 export function clearWaitlist(waitlist: readonly WaitlistEntry[], sessionId: string, now: Date): { readonly waitlist: WaitlistEntry[]; readonly cleared: number } {
   const cleared = waitingFor(waitlist, sessionId).map((entry) => leave(entry, "cleared", now));
   return { waitlist: replaceEntries(waitlist, cleared), cleared: cleared.length };

@@ -125,6 +125,27 @@ export default {
     expect(insideCutoff !== undefined, "a booked session should start within the next 12 hours");
     await evidence.step("stored-activity");
 
+    const fullWaiting = waiting.filter((entry) => entry.sessionId === fullSession.id);
+    const portalMember = memberById.get(fullWaiting[0].memberId);
+    const cardFor = (session) => page.getByTestId("schedule-session").filter({ has: page.locator(`time[datetime="${session.startsAt}"]`) });
+    await page.goto(`${baseUrl}/portal`);
+    await page.getByRole("form", { name: "Who are you?" }).getByRole("button", { name: portalMember.name }).click();
+    await page.getByText(`Signed in as ${portalMember.name}`).waitFor();
+    await page.goto(`${baseUrl}/portal/schedule`);
+    await page.getByRole("list", { name: "Upcoming sessions" }).waitFor();
+    const fullCard = cardFor(fullSession);
+    await fullCard.getByTestId("schedule-availability").filter({ hasText: `Full, ${fullWaiting.length} waiting` }).waitFor();
+    await fullCard.getByTestId("schedule-your-place").filter({ hasText: "You're on the waitlist, position 1" }).waitFor();
+    const soonCard = cardFor(insideCutoff);
+    await soonCard.getByRole("heading", { name: "HIIT" }).waitFor();
+    expect((await page.getByTestId("schedule-session").first().locator("time").getAttribute("datetime")) === insideCutoff.startsAt, "the soon HIIT session should head the member's schedule");
+    const ownUpcoming = booked.filter((booking) => booking.memberId === portalMember.id && startOf(sessionById.get(booking.sessionId)) > Date.now());
+    const shownBooked = await page.getByTestId("schedule-your-place").filter({ hasText: /^You're booked$/ }).count();
+    evidence.note("portal member", { name: portalMember.name, storedUpcoming: ownUpcoming.length, shownBooked });
+    expect(ownUpcoming.length > 0 && shownBooked === ownUpcoming.length, `${portalMember.name}'s schedule shows ${shownBooked} bookings, stored ${ownUpcoming.length}`);
+    for (const booking of ownUpcoming) await cardFor(sessionById.get(booking.sessionId)).getByTestId("schedule-your-place").filter({ hasText: /^You're booked$/ }).waitFor();
+    await evidence.step("member-portal-schedule");
+
     await page.goto(`${baseUrl}/members`);
     await page.getByTestId("members-count").filter({ hasText: `${members.length} members` }).waitFor();
     await page.getByTestId("member-status").filter({ hasText: /^Starts / }).first().waitFor();
