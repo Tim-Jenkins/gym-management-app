@@ -3,7 +3,9 @@ import {
   Booking,
   BookingId,
   bookedCount,
+  bookingsCountLabel,
   cancellationStatus,
+  cancelledByLastDay,
   clearWaitlist,
   cutoffFor,
   type Entitlement,
@@ -321,5 +323,33 @@ describe("leaving a waitlist", () => {
   it("says why it was refused", () => {
     expect(leaveWaitlistRefusalMessage("promoted", "Ola")).toBe("Ola has already been promoted from the waitlist, so they can't be removed.");
     expect(leaveWaitlistRefusalMessage("cleared", "Nell")).toBe("Nell is no longer waiting: the session was cancelled and its waitlist cleared.");
+  });
+});
+
+describe("cancelledByLastDay", () => {
+  const dates = new Map([
+    [SESSION_ID, "2026-12-20"],
+    [OTHER_SESSION_ID, "2026-12-21"],
+  ]);
+  const sessionDate = (sessionId: string) => dates.get(sessionId);
+
+  const membership = { kind: "membership" };
+
+  it("picks the member's Booked membership bookings on sessions after the last day", () => {
+    const onLastDay = booking({ sessionId: SESSION_ID, entitlement: membership });
+    const after = booking({ sessionId: OTHER_SESSION_ID, entitlement: membership });
+    const withCredit = booking({ sessionId: OTHER_SESSION_ID, entitlement: { kind: "credit", packId: PACK_ID } });
+    const alreadyCancelled = booking({ sessionId: OTHER_SESSION_ID, entitlement: membership, status: "cancelled", cancelledAt: BOOKED_AT.toISOString() });
+    const someoneElse = booking({ sessionId: OTHER_SESSION_ID, entitlement: membership, memberId: ADA });
+    const all = [onLastDay, after, withCredit, alreadyCancelled, someoneElse];
+    expect(cancelledByLastDay(all, MARY, "2026-12-20", sessionDate)).toEqual([after]);
+    expect(cancelledByLastDay(all, MARY, "2026-12-19", sessionDate)).toEqual([onLastDay, after]);
+    expect(cancelledByLastDay(all, MARY, "2026-12-21", sessionDate)).toEqual([]);
+  });
+
+  it("counts bookings in words", () => {
+    expect(bookingsCountLabel(0)).toBe("0 bookings");
+    expect(bookingsCountLabel(1)).toBe("1 booking");
+    expect(bookingsCountLabel(3)).toBe("3 bookings");
   });
 });

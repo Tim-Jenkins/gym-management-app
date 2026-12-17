@@ -1,9 +1,9 @@
 # Member details
 
-A page per member at `/members/<id>`: name, email, membership, start date, status and join date. The class-packs section ([class-packs.md](class-packs.md)) sits below it; booking will hang off it too.
+A page per member at `/members/<id>`: name, email, membership, start date, last day (when set), status and join date. The Membership section ([membership.md](membership.md)) and the class-packs section ([class-packs.md](class-packs.md)) sit below it.
 
 ## Sub-features
-- Shows the membership plan, its start date and status ("Active" or "Starts <date>").
+- Shows the membership plan, its start date, its last day when it has one, and status ("Active", "Active until <date>", "Starts <date>" or "Ended <date>").
 - A member with no membership shows "No membership" and no start date.
 - "All members" link back to the list. An unknown id renders Next's not-found page.
 

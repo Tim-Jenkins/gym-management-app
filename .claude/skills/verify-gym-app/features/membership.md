@@ -1,0 +1,28 @@
+# Membership changes (start, switch plan, end with a last day)
+
+A "Membership" section on each member's page (`/members/<id>`), below the details list. Terms follow `CONTEXT.md` (Membership, Last day, Ending a membership). Start and switch live in `src/features/members/`; ending (and moving or removing the last day) lives in `src/features/bookings/` because it cancels bookings and runs promotion, and `bookings` already depends on `members`.
+
+## Sub-features
+- Start (form "Start membership"): shown only when the member has no current membership (none, or one whose last day has passed). "Plan" select (Monthly, Annual) and "Start date" (today or later, defaults to today), button "Start membership". Success: "Started a <Plan> membership." Refused: start date before today "Choose today or a later date."; a current membership (stale page) "<name> already has a membership. Switch its plan or end it instead." A new membership replaces an ended one and has no last day.
+- Switch plan (form "Switch plan"): one button "Switch to Annual" or "Switch to Monthly". Keeps the start date and the last day. Success: "Switched to the <Plan> plan."
+- End membership (form "End membership" when there is no last day, "Move last day" when there is): a "Last day" date input and a live preview `data-testid="last-day-preview"`: "This cancels <n> booking(s) paid by the membership after the last day." Submit "End membership" / "Move last day". Success: "Last day set to <date>. Cancelled <n> booking(s)." Refused: before today "Choose today or a later date."; before the membership starts "The last day can't be before the membership starts on <date>."; no date "Enter the last day".
+  - At that moment every Booked booking paid by the membership on a session whose start date (UTC) is after the last day becomes **Cancelled**, never Late-cancelled, whatever the cutoff. A session on the last day itself keeps its booking. Each freed spot runs promotion.
+  - Credit-paid bookings are untouched. Waitlist places stay; promotion's entitlement check handles them.
+  - Afterwards the membership doesn't cover sessions after the last day: booking one uses a credit or is refused for no entitlement.
+  - Moving the last day earlier cancels more by the same rule; moving it later restores nothing.
+- Remove last day (form "Remove last day"), shown while a last day is set: the membership has no end again; nothing is restored. No success message: the "Last day" detail disappears and the status goes back to "Active".
+- Details: `data-testid="member-last-day"` shows the last day when set. Status (`member-status`): "Active", "Active until <date>", "Starts <date>", "Ended <date>" (after the last day has passed) or "No membership". The members list shows the same status.
+
+## How to get to it (user POV)
+Main nav, then Members, then the member's name. The Membership section is below the details.
+
+## Driving it with Playwright
+Journey `membership`: adds Spin, Mia (no membership, 1 credit), Pam (monthly from today) and Nell (nothing); schedules sessions in 3, 5, 6, 7 (capacity 1) and 9 days. Mia books day 6 on her credit, then is refused a start date of yesterday, starts Monthly today and switches to Annual (start date kept). She books days 3, 5, 7, 9 on the membership; Pam waits on day 7. The end preview shows 0, 3 and 1 bookings for the day-9, day-3 and day-7 dates; ending on day 7 cancels day 9 only. Switching back to Monthly keeps the last day; booking day 9 is refused (no entitlement). Moving the last day to day 5 cancels day 7 and promotes Pam; moving it to day 3 cancels day 5 and keeps the day-3 booking (on the last day) and the credit booking. With a new credit Mia books day 9 on it. A last day of yesterday is refused, moving to day 9 cancels nothing, removing the last day restores nothing, and no booking is ever Late-cancelled. Nell starts Annual in 2 days and is refused a last day before that start.
+
+## Gotchas
+- `changeMembershipLastDay(memberId, lastDay | null, now)` in `src/features/bookings/server/operations.ts` (exported from `bookings/index.ts`) is the one operation for ending, moving and removing. It runs in the bookings queue and, inside it, saves the member through `saveMembershipLastDay` in the members queue. Queues are only ever nested bookings then members (members code never calls bookings), so they can't deadlock. The member portal should wrap the same operation with the signed-in member's id.
+- `bookMember` and promotion re-read the member inside the bookings queue (`claimEntitlement`), so a booking queued at the same moment as an end can't use a stale membership: if it runs first it gets cancelled by the end, if it runs after it sees the last day. `operations.test.ts` proves both orders and that the nested queues finish.
+- The pure rules are in `members/model.ts` (`startMembership`, `switchPlan`, `setLastDay`, `currentMembership`, `hasActiveMembership` with the last day) and `bookings/model.ts` (`cancelledByLastDay`). Members stored before last days existed load with `lastDay: null`.
+- "Once the last day has passed" (status "Ended", start offered again) and the inside-the-cutoff case can't be driven: there is no clock control, and a last day must be today or later, so a session after it is at least the next UTC day. `members/model.test.ts` and `bookings/server/operations.test.ts` cover them with an injected date.
+- The preview count is worked out in the browser from the member's membership-paid Booked session dates at page load; the server recounts when saving, and its message gives the real number.
+- "Move last day" is a substring of "Remove last day", so Playwright lookups by that name need `exact: true`.

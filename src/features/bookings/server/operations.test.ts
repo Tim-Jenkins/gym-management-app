@@ -1,0 +1,141 @@
+import "server-only";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { addClassType } from "@/features/class-types";
+import { addMember, getMember, type Member } from "@/features/members";
+import { addSession, type Session } from "@/features/sessions";
+import { bookMember, changeMembershipLastDay, joinWaitlist } from "./operations";
+import { readBookings, readWaitlist } from "./repository";
+
+let dataDir = "";
+const previousDataDir = process.env["DATA_DIR"];
+
+beforeEach(async () => {
+  dataDir = await mkdtemp(path.join(tmpdir(), "bookings-operations-"));
+  process.env["DATA_DIR"] = dataDir;
+});
+
+afterEach(async () => {
+  if (previousDataDir === undefined) delete process.env["DATA_DIR"];
+  else process.env["DATA_DIR"] = previousDataDir;
+  await rm(dataDir, { recursive: true, force: true });
+});
+
+const NOW = new Date("2030-03-01T20:00:00.000Z");
+const LAST_DAY = "2030-03-02";
+
+async function member(name: string): Promise<Member> {
+  const added = await addMember({ name, email: `${name.toLowerCase()}@example.com`, membership: { plan: "monthly", startsOn: "2030-01-01" } });
+  if (!added.ok) throw new Error(`could not add ${name}`);
+  return added.member;
+}
+
+async function session(startsAt: string, capacity = 5): Promise<Session> {
+  const added = await addClassType({ name: "Spin", defaultDurationMinutes: 45, defaultCapacity: 20 });
+  const classType = added.ok ? added.classType : added.existing;
+  return addSession({ classTypeId: classType.id, startsAt: new Date(startsAt), coach: "Rae", capacity }, classType);
+}
+
+async function book(sessionId: Session["id"], who: Member) {
+  const result = await bookMember(sessionId, who, NOW);
+  if (!result.ok) throw new Error(`could not book ${who.name}: ${result.reason}`);
+  return result.booking;
+}
+
+async function statusOf(bookingId: string) {
+  return (await readBookings()).find((booking) => booking.id === bookingId)?.status;
+}
+
+describe("ending a membership", () => {
+  it("cancels membership bookings after the last day, even inside the cutoff, and keeps the one on the last day", async () => {
+    const mia = await member("Mia");
+    const onLastDay = await session("2030-03-02T19:00:00.000Z");
+    const insideCutoff = await session("2030-03-03T02:00:00.000Z");
+    const later = await session("2030-03-10T18:00:00.000Z");
+    const kept = await book(onLastDay.id, mia);
+    const soon = await book(insideCutoff.id, mia);
+    const far = await book(later.id, mia);
+
+    const result = await changeMembershipLastDay(mia.id, LAST_DAY, NOW);
+
+    expect(result.ok && result.cancelled.map((booking) => booking.id).sort()).toEqual([soon.id, far.id].sort());
+    expect(await statusOf(kept.id)).toBe("booked");
+    expect(await statusOf(soon.id)).toBe("cancelled");
+    expect(await statusOf(far.id)).toBe("cancelled");
+    expect((await getMember(mia.id))?.membership?.lastDay).toBe(LAST_DAY);
+  });
+
+  it("promotes the first member waiting for each freed spot", async () => {
+    const mia = await member("Mia");
+    const pam = await member("Pam");
+    const full = await session("2030-03-10T18:00:00.000Z", 1);
+    await book(full.id, mia);
+    expect((await joinWaitlist(full.id, pam, NOW)).ok).toBe(true);
+
+    const result = await changeMembershipLastDay(mia.id, LAST_DAY, NOW);
+
+    expect(result.ok && result.promotedMemberIds).toEqual([pam.id]);
+    const booked = (await readBookings()).filter((booking) => booking.sessionId === full.id && booking.status === "booked");
+    expect(booked.map((booking) => booking.memberId)).toEqual([pam.id]);
+    expect((await readWaitlist()).map((entry) => entry.status)).toEqual(["promoted"]);
+  });
+
+  it("cancels more when moved earlier, and restores nothing when moved later or removed", async () => {
+    const mia = await member("Mia");
+    const day3 = await book((await session("2030-03-03T18:00:00.000Z")).id, mia);
+    const day5 = await book((await session("2030-03-05T18:00:00.000Z")).id, mia);
+    const day8 = await book((await session("2030-03-08T18:00:00.000Z")).id, mia);
+
+    await changeMembershipLastDay(mia.id, "2030-03-06", NOW);
+    expect([await statusOf(day3.id), await statusOf(day5.id), await statusOf(day8.id)]).toEqual(["booked", "booked", "cancelled"]);
+    await changeMembershipLastDay(mia.id, "2030-03-04", NOW);
+    expect([await statusOf(day3.id), await statusOf(day5.id)]).toEqual(["booked", "cancelled"]);
+    await changeMembershipLastDay(mia.id, "2030-03-02", NOW);
+    expect(await statusOf(day3.id)).toBe("cancelled");
+
+    const removed = await changeMembershipLastDay(mia.id, null, NOW);
+    expect(removed.ok && removed.cancelled).toEqual([]);
+    expect([await statusOf(day3.id), await statusOf(day5.id), await statusOf(day8.id)]).toEqual(["cancelled", "cancelled", "cancelled"]);
+    expect((await getMember(mia.id))?.membership?.lastDay).toBeNull();
+  });
+
+  it("refuses a last day before today", async () => {
+    const mia = await member("Mia");
+    expect(await changeMembershipLastDay(mia.id, "2030-02-28", NOW)).toEqual({ ok: false, reason: "before-today" });
+  });
+});
+
+describe("a booking made at the same moment as the end", () => {
+  it.each([
+    ["the end first", true],
+    ["the booking first", false],
+  ])("never leaves a membership booking after the last day, with %s", async (_order, endFirst) => {
+    const mia = await member("Mia");
+    const later = await session("2030-03-10T18:00:00.000Z");
+    const staleMia = mia;
+    const end = () => changeMembershipLastDay(mia.id, LAST_DAY, NOW);
+    const booking = () => bookMember(later.id, staleMia, NOW);
+
+    const [first, second] = endFirst ? [end(), booking()] : [booking(), end()];
+    await Promise.all([first, second]);
+
+    const held = (await readBookings()).filter((candidate) => candidate.sessionId === later.id && candidate.status === "booked");
+    expect(held).toEqual([]);
+  });
+
+  it("finishes alongside member writes without deadlocking", async () => {
+    const mia = await member("Mia");
+    const later = await session("2030-03-10T18:00:00.000Z");
+    const results = await Promise.all([
+      changeMembershipLastDay(mia.id, LAST_DAY, NOW),
+      addMember({ name: "Ben", email: "ben@example.com", membership: null }),
+      bookMember(later.id, mia, NOW),
+      changeMembershipLastDay(mia.id, "2030-03-20", NOW),
+      addMember({ name: "Cy", email: "cy@example.com", membership: null }),
+    ]);
+    expect(results).toHaveLength(5);
+    expect((await getMember(mia.id))?.membership?.lastDay).toBe("2030-03-20");
+  }, 5_000);
+});

@@ -1,6 +1,6 @@
 import "server-only";
 import { ClassPackId, refundCredit, spendCredit } from "@/features/class-packs";
-import { getMember, hasActiveMembership, type Member } from "@/features/members";
+import { getMember, hasActiveMembership, type Member, type MembershipChangeRefusal, saveMembershipLastDay, utcDate } from "@/features/members";
 import {
   cancelSession,
   type EditSessionResult,
@@ -18,6 +18,7 @@ import {
   type BookingRefusal,
   bookedCount,
   cancellationStatus,
+  cancelledByLastDay,
   clearWaitlist,
   type Entitlement,
   hasAnyBooking,
@@ -39,7 +40,9 @@ function sessionFacts(session: Session) {
   return { id: session.id, startsAt: sessionStartsAt(session), capacity: session.capacity, cancelled: isCancelled(session) };
 }
 
-async function claimEntitlement(member: Member, sessionStart: Date): Promise<Entitlement | undefined> {
+async function claimEntitlement(memberId: string, sessionStart: Date): Promise<Entitlement | undefined> {
+  const member = await getMember(memberId);
+  if (member === undefined) return undefined;
   if (hasActiveMembership(member, sessionStart)) return { kind: "membership" };
   const spent = await spendCredit(member.id);
   return spent.ok ? { kind: "credit", packId: spent.packId } : undefined;
@@ -61,7 +64,7 @@ export function bookMember(
     const bookings = await readBookings();
     const refusal = spotRefusal(sessionFacts(session), member.id, bookings, now);
     if (refusal !== undefined) return { ok: false, reason: refusal };
-    const entitlement = await claimEntitlement(member, sessionStartsAt(session));
+    const entitlement = await claimEntitlement(member.id, sessionStartsAt(session));
     if (entitlement === undefined) return { ok: false, reason: "no-entitlement" };
     const booking = Booking.parse({
       id: newBookingId(),
@@ -95,10 +98,7 @@ async function promoteWaiting(session: Session, bookings: readonly Booking[], no
     waitlist,
     now,
     newBookingId,
-    claim: async (memberId) => {
-      const member = await getMember(memberId);
-      return member === undefined ? undefined : claimEntitlement(member, sessionStart);
-    },
+    claim: (memberId) => claimEntitlement(memberId, sessionStart),
   });
   if (result.left.length === 0) return [];
   try {
@@ -229,5 +229,52 @@ export function leaveWaitlistEntry(
     if (!result.ok) return { ok: false, reason: result.reason, entry };
     await writeWaitlist(waitlist.map((candidate) => (candidate.id === entryId ? result.entry : candidate)));
     return result;
+  });
+}
+
+export function changeMembershipLastDay(
+  memberId: string,
+  lastDay: string | null,
+  now: Date,
+): Promise<
+  | { readonly ok: true; readonly member: Member; readonly cancelled: readonly Booking[]; readonly promotedMemberIds: readonly string[] }
+  | { readonly ok: false; readonly reason: MembershipChangeRefusal | "missing-member" }
+> {
+  return oneChangeAtATime(async () => {
+    const changed = await saveMembershipLastDay(memberId, lastDay, now);
+    if (!changed.ok) return changed;
+    if (lastDay === null) return { ok: true, member: changed.member, cancelled: [], promotedMemberIds: [] };
+    const bookings = await readBookings();
+    const sessions = await memberSessions(bookings, memberId);
+    const ended = cancelledByLastDay(bookings, memberId, lastDay, (sessionId) => {
+      const session = sessions.get(sessionId);
+      return session === undefined ? undefined : utcDate(sessionStartsAt(session));
+    })
+      .map((booking) => withdraw(booking, "cancelled", now))
+      .flatMap((result) => (result.ok ? [result.booking] : []));
+    if (ended.length === 0) return { ok: true, member: changed.member, cancelled: [], promotedMemberIds: [] };
+    const byId = new Map(ended.map((booking) => [booking.id, booking]));
+    await writeBookings(bookings.map((booking) => byId.get(booking.id) ?? booking));
+    const promoted: Booking[] = [];
+    for (const sessionId of new Set(ended.map((booking) => booking.sessionId))) {
+      const session = sessions.get(sessionId);
+      if (session !== undefined) promoted.push(...(await promoteWaiting(session, await readBookings(), now)));
+    }
+    return { ok: true, member: changed.member, cancelled: ended, promotedMemberIds: promoted.map((booking) => booking.memberId) };
+  });
+}
+
+async function memberSessions(bookings: readonly Booking[], memberId: string): Promise<Map<string, Session>> {
+  const ids = new Set(bookings.filter((booking) => booking.memberId === memberId && isBooked(booking)).map((booking) => booking.sessionId));
+  const sessions = await Promise.all([...ids].map((id) => findSession(SessionId.parse(id))));
+  return new Map(sessions.flatMap((session) => (session === undefined ? [] : [[session.id, session]])));
+}
+
+export async function membershipBookingDates(memberId: string): Promise<string[]> {
+  const bookings = (await readBookings()).filter((booking) => booking.memberId === memberId && isBooked(booking) && booking.entitlement.kind === "membership");
+  const sessions = await memberSessions(bookings, memberId);
+  return bookings.flatMap((booking) => {
+    const session = sessions.get(booking.sessionId);
+    return session === undefined ? [] : [utcDate(sessionStartsAt(session))];
   });
 }
