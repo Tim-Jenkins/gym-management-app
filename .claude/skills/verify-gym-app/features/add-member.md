@@ -17,3 +17,4 @@ Journey `add-member`: adds a member with an annual membership starting in 30 day
 ## Gotchas
 - The form has `noValidate`, so the browser doesn't block bad input and server validation is what gets tested.
 - The membership select is labelled "Membership" and the date input "Start date"; `getByLabel("Membership")` is a substring match, so don't give the date input a label containing "Membership".
+- Two staff adding members at the same moment must both be stored: `addMember` runs one change at a time (`createChangeQueue` in `src/lib/server/change-queue.ts`). Two-tab timing is unreliable in a journey, so `src/features/members/server/repository.test.ts` covers concurrent adds in-process.
