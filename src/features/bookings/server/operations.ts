@@ -17,6 +17,8 @@ import {
   BookingId,
   type BookingRefusal,
   bookedCount,
+  type CancellationRefusal,
+  cancellationRefusal,
   cancellationStatus,
   cancelledByLastDay,
   clearWaitlist,
@@ -132,7 +134,8 @@ export function cancelBooking(
   now: Date,
 ): Promise<
   | { readonly ok: true; readonly booking: Booking; readonly promotedMemberIds: readonly string[] }
-  | { readonly ok: false; readonly reason: "missing" | "not-booked" }
+  | { readonly ok: false; readonly reason: "missing" }
+  | { readonly ok: false; readonly reason: CancellationRefusal; readonly booking: Booking }
 > {
   return oneChangeAtATime(async () => {
     const found = await findBookingAndSession(bookingId);
@@ -153,9 +156,14 @@ async function findBookingAndSession(bookingId: BookingId): Promise<BookingAndSe
 async function withdrawAndPromote(
   { bookings, booking, session }: BookingAndSession,
   now: Date,
-): Promise<{ readonly ok: true; readonly booking: Booking; readonly promotedMemberIds: readonly string[] } | { readonly ok: false; readonly reason: "not-booked" }> {
+): Promise<
+  | { readonly ok: true; readonly booking: Booking; readonly promotedMemberIds: readonly string[] }
+  | { readonly ok: false; readonly reason: CancellationRefusal; readonly booking: Booking }
+> {
+  const refusal = cancellationRefusal(booking, sessionStartsAt(session), now);
+  if (refusal !== undefined) return { ok: false, reason: refusal, booking };
   const withdrawn = withdraw(booking, cancellationStatus(sessionStartsAt(session), now), now);
-  if (!withdrawn.ok) return withdrawn;
+  if (!withdrawn.ok) return { ok: false, reason: withdrawn.reason, booking };
   const promoted = await freeSpots(session, bookings, [withdrawn.booking], withdrawn.refundPackId === undefined ? [] : [withdrawn.refundPackId], now);
   return { ok: true, booking: withdrawn.booking, promotedMemberIds: promoted.map((promotion) => promotion.memberId) };
 }
@@ -168,7 +176,7 @@ export function cancelOwnBooking(
 ): Promise<
   | { readonly ok: true; readonly booking: Booking; readonly promotedMemberIds: readonly string[] }
   | { readonly ok: false; readonly reason: "missing" | "not-yours" }
-  | { readonly ok: false; readonly reason: "not-booked" | "session-started" | "needs-late-confirmation"; readonly booking: Booking }
+  | { readonly ok: false; readonly reason: CancellationRefusal | "needs-late-confirmation"; readonly booking: Booking }
 > {
   return oneChangeAtATime(async () => {
     const found = await findBookingAndSession(bookingId);
@@ -176,8 +184,7 @@ export function cancelOwnBooking(
     const refusal = memberCancellationRefusal(found.booking, memberId, sessionStartsAt(found.session), now, lateConfirmed);
     if (refusal === "not-yours") return { ok: false, reason: refusal };
     if (refusal !== undefined) return { ok: false, reason: refusal, booking: found.booking };
-    const withdrawn = await withdrawAndPromote(found, now);
-    return withdrawn.ok ? withdrawn : { ok: false, reason: withdrawn.reason, booking: found.booking };
+    return withdrawAndPromote(found, now);
   });
 }
 
@@ -257,7 +264,12 @@ export function leaveWaitlistEntry(
   | { readonly ok: false; readonly reason: LeaveWaitlistRefusal; readonly entry: WaitlistEntry }
   | { readonly ok: false; readonly reason: "missing" }
 > {
-  return oneChangeAtATime(() => leaveEntry(entryId, now));
+  return oneChangeAtATime(async () => {
+    const waitlist = await readWaitlist();
+    const entry = waitlist.find((candidate) => candidate.id === entryId);
+    if (entry === undefined) return { ok: false, reason: "missing" };
+    return leaveEntry(waitlist, entry, now);
+  });
 }
 
 export function leaveOwnWaitlistEntry(
@@ -270,26 +282,22 @@ export function leaveOwnWaitlistEntry(
   | { readonly ok: false; readonly reason: "missing" | "not-yours" }
 > {
   return oneChangeAtATime(async () => {
-    const entry = (await readWaitlist()).find((candidate) => candidate.id === entryId);
-    if (entry !== undefined && entry.memberId !== memberId) return { ok: false, reason: "not-yours" };
-    return leaveEntry(entryId, now);
+    const waitlist = await readWaitlist();
+    const entry = waitlist.find((candidate) => candidate.id === entryId);
+    if (entry === undefined) return { ok: false, reason: "missing" };
+    if (entry.memberId !== memberId) return { ok: false, reason: "not-yours" };
+    return leaveEntry(waitlist, entry, now);
   });
 }
 
 async function leaveEntry(
-  entryId: WaitlistEntryId,
+  waitlist: readonly WaitlistEntry[],
+  entry: WaitlistEntry,
   now: Date,
-): Promise<
-  | { readonly ok: true; readonly entry: WaitlistEntry }
-  | { readonly ok: false; readonly reason: LeaveWaitlistRefusal; readonly entry: WaitlistEntry }
-  | { readonly ok: false; readonly reason: "missing" }
-> {
-  const waitlist = await readWaitlist();
-  const entry = waitlist.find((candidate) => candidate.id === entryId);
-  if (entry === undefined) return { ok: false, reason: "missing" };
+): Promise<{ readonly ok: true; readonly entry: WaitlistEntry } | { readonly ok: false; readonly reason: LeaveWaitlistRefusal; readonly entry: WaitlistEntry }> {
   const result = leaveWaitlist(entry, now);
   if (!result.ok) return { ok: false, reason: result.reason, entry };
-  await writeWaitlist(waitlist.map((candidate) => (candidate.id === entryId ? result.entry : candidate)));
+  await writeWaitlist(waitlist.map((candidate) => (candidate.id === entry.id ? result.entry : candidate)));
   return result;
 }
 

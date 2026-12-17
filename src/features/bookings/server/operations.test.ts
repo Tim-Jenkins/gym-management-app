@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addClassType } from "@/features/class-types";
 import { addMember, getMember, type Member } from "@/features/members";
 import { addSession, type Session } from "@/features/sessions";
-import { bookMember, cancelOwnBooking, changeMembershipLastDay, joinWaitlist, leaveOwnWaitlistEntry } from "./operations";
+import { bookMember, cancelBooking, cancelOwnBooking, changeMembershipLastDay, joinWaitlist, leaveOwnWaitlistEntry } from "./operations";
 import { readBookings, readWaitlist } from "./repository";
 
 let dataDir = "";
@@ -189,12 +189,14 @@ describe("a member acting on their own bookings", () => {
     expect(await statusOf(held.id)).toBe("late-cancelled");
   });
 
-  it("cannot cancel a booking once its session has started", async () => {
+  it("cannot cancel a booking once its session has started, as staff cannot either", async () => {
     const mia = await member("Mia");
     const held = await book((await session("2030-03-02T02:00:00.000Z")).id, mia);
 
     const refused = await cancelOwnBooking(held.id, mia.id, new Date("2030-03-02T02:00:00.000Z"), { lateConfirmed: true });
     expect(!refused.ok && refused.reason).toBe("session-started");
+    const staffRefused = await cancelBooking(held.id, new Date("2030-03-02T02:00:00.000Z"));
+    expect(!staffRefused.ok && staffRefused.reason).toBe("session-started");
     expect(await statusOf(held.id)).toBe("booked");
   });
 

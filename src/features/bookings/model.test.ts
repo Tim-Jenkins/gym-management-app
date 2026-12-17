@@ -13,6 +13,8 @@ import {
   hasAnyBooking,
   leaveWaitlist,
   leaveWaitlistRefusalMessage,
+  cancellationRefusal,
+  cancellationRefusalMessage,
   memberBookings,
   memberCancellationRefusal,
   memberPlace,
@@ -441,6 +443,19 @@ describe("a member's own bookings", () => {
     expect(mine.upcoming).toEqual([]);
     expect(mine.past.map(({ booking: held }) => held.id)).toEqual([onCancelled.id]);
     expect(memberBookings(MARY, [earlier], [onCancelled], [], earlier.startsAt).past).toHaveLength(1);
+  });
+});
+
+describe("cancelling a booking, for staff and members alike", () => {
+  it("is possible only while the booking is Booked and the session has not started", () => {
+    expect(cancellationRefusal(booking(), START, new Date(START.getTime() - 1))).toBeUndefined();
+    expect(cancellationRefusal(booking(), START, START)).toBe("session-started");
+    expect(cancellationRefusal(booking({ status: "late-cancelled", cancelledAt: BOOKED_AT.toISOString() }), START, BOOKED_AT)).toBe("not-booked");
+  });
+
+  it("tells staff whose session has started", () => {
+    expect(cancellationRefusalMessage("session-started", "Mia Lee")).toBe("Mia Lee's session has already started, so the booking can't be cancelled.");
+    expect(cancellationRefusalMessage("not-booked", "Mia Lee")).toBe("This booking is already cancelled.");
   });
 });
 

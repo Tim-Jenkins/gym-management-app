@@ -215,7 +215,24 @@ export function memberBookings<S extends SessionFacts & { readonly id: string }>
   };
 }
 
-export type MemberCancellationRefusal = "not-yours" | "not-booked" | "session-started" | "needs-late-confirmation";
+export type CancellationRefusal = "not-booked" | "session-started";
+
+export function cancellationRefusal(booking: Booking, sessionStart: Date, now: Date): CancellationRefusal | undefined {
+  if (!isBooked(booking)) return "not-booked";
+  if (now >= sessionStart) return "session-started";
+  return undefined;
+}
+
+export function cancellationRefusalMessage(refusal: CancellationRefusal, memberName: string): string {
+  switch (refusal) {
+    case "not-booked":
+      return "This booking is already cancelled.";
+    case "session-started":
+      return `${memberName}'s session has already started, so the booking can't be cancelled.`;
+  }
+}
+
+export type MemberCancellationRefusal = "not-yours" | CancellationRefusal | "needs-late-confirmation";
 
 export function memberCancellationRefusal(
   booking: Booking,
@@ -225,8 +242,8 @@ export function memberCancellationRefusal(
   lateConfirmed: boolean,
 ): MemberCancellationRefusal | undefined {
   if (booking.memberId !== memberId) return "not-yours";
-  if (!isBooked(booking)) return "not-booked";
-  if (now >= sessionStart) return "session-started";
+  const refusal = cancellationRefusal(booking, sessionStart, now);
+  if (refusal !== undefined) return refusal;
   if (cancellationStatus(sessionStart, now) === "late-cancelled" && !lateConfirmed) return "needs-late-confirmation";
   return undefined;
 }

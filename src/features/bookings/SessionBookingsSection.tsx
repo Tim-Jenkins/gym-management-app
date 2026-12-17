@@ -55,7 +55,7 @@ export async function SessionBookingsSection({ sessionId }: { readonly sessionId
                   <td>{name}</td>
                   <td data-testid="booking-entitlement">{entitlementLabel(booking)}</td>
                   <td data-testid="booking-status">{statusLabel[booking.status]}</td>
-                  <td>{isBooked(booking) && <CancelBookingButton bookingId={booking.id} memberName={name} />}</td>
+                  <td>{open && isBooked(booking) && <CancelBookingButton bookingId={booking.id} memberName={name} />}</td>
                 </tr>
               );
             })}

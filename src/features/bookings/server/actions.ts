@@ -8,6 +8,7 @@ import {
   type BookResult,
   type CancelBookingResult,
   type CancelSessionResult,
+  cancellationRefusalMessage,
   type JoinWaitlistResult,
   type LeaveWaitlistResult,
   bookingsCountLabel,
@@ -52,7 +53,9 @@ export async function submitBookingCancellation(bookingId: string): Promise<Canc
   if (!id.success) return { status: "refused", message: "This booking no longer exists." };
   const result = await cancelBooking(id.data, new Date());
   if (!result.ok) {
-    return { status: "refused", message: result.reason === "missing" ? "This booking no longer exists." : "This booking is already cancelled." };
+    if (result.reason === "missing") return { status: "refused", message: "This booking no longer exists." };
+    const member = await getMember(result.booking.memberId);
+    return { status: "refused", message: cancellationRefusalMessage(result.reason, member?.name ?? "This member") };
   }
   refreshSession(result.booking.sessionId);
   for (const memberId of [result.booking.memberId, ...result.promotedMemberIds]) revalidatePath(`/members/${memberId}`);
