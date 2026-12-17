@@ -184,9 +184,20 @@ function storedWaitlist(evidence, session) {
   return evidence.readData("waitlist").filter((entry) => entry.sessionId === session.id);
 }
 
+function removeFromWaitlist(page, memberName) {
+  const form = page.getByRole("form", { name: `Remove ${memberName} from the waitlist` });
+  return form.getByRole("button", { name: "Remove" }).click().then(() => form);
+}
+
+async function removeAndWait(page, memberName, expected) {
+  await removeFromWaitlist(page, memberName);
+  await page.getByRole("form", { name: `Remove ${memberName} from the waitlist` }).waitFor({ state: "detached", timeout: 10_000 });
+  await expectWaitlist(page, expected);
+}
+
 export default {
   description:
-    "Waitlist: join only a full session (not when booked or already waiting, no credit used), shown in join order with positions; cancelling a booking promotes the first member on their entitlement at that moment, skipping (and removing) anyone without one; raising capacity promotes one member per new spot; a member promoted inside the cutoff who cancels is Late-cancelled; no promotion once started; cancelling a session clears the waitlist.",
+    "Waitlist: join only a full session (not when booked or already waiting, no credit used), shown in join order with positions; cancelling a booking promotes the first member on their entitlement at that moment, skipping (and removing) anyone without one; raising capacity promotes one member per new spot; a member promoted inside the cutoff who cancels is Late-cancelled; no promotion once started; cancelling a session clears the waitlist; staff can remove a waiting member (positions close up, nothing refunded, promotion skips them) but not one already promoted or cleared.",
   covers: ["src/features/bookings/", "src/app/sessions/[id]/"],
   async run({ page, baseUrl, evidence }) {
     const today = new Date().toISOString().slice(0, 10);
@@ -333,6 +344,55 @@ export default {
     ]);
     await expectBalance(page, baseUrl, carl, "1 credit");
     await evidence.step("promoted-member-late-cancelled-forfeits-credit");
+
+    const leaving = await scheduleSession(page, baseUrl, evidence, { startsAt: daysFromNow(4, 10, 0), coach: "Rae", capacity: 1 });
+    await openSession(page, baseUrl, leaving);
+    await book(page, "Mia Lee");
+    await page.getByRole("form", { name: "Book member" }).getByRole("status").filter({ hasText: "Booked Mia Lee on their membership." }).waitFor();
+    await joinWaitlistAt(page, "Pam Roy", 1);
+    await joinWaitlistAt(page, "Carl Diaz", 2);
+    await joinWaitlistAt(page, "Ola Berg", 3);
+    await joinWaitlistAt(page, "Nell Ward", 4);
+    await openSession(page, baseUrl, leaving);
+    await expectWaitlist(page, ["1. Pam Roy", "2. Carl Diaz", "3. Ola Berg", "4. Nell Ward"]);
+    const packsBeforeLeaving = evidence.readData("class-packs");
+    await removeAndWait(page, "Carl Diaz", ["1. Pam Roy", "2. Ola Berg", "3. Nell Ward"]);
+    await openSession(page, baseUrl, leaving);
+    await expectWaitlist(page, ["1. Pam Roy", "2. Ola Berg", "3. Nell Ward"]);
+    const carlLeft = storedWaitlist(evidence, leaving).find((e) => e.memberId === carl.id);
+    evidence.note("Carl's waitlist entry after leaving", carlLeft);
+    expect(carlLeft?.status === "left" && carlLeft.leftAt !== null, "Carl's entry was not marked as left");
+    expect(!storedBookings(evidence, leaving).some((b) => b.memberId === carl.id), "leaving the waitlist created a booking");
+    await evidence.step("staff-remove-member-from-middle-of-waitlist");
+    await removeAndWait(page, "Pam Roy", ["1. Ola Berg", "2. Nell Ward"]);
+    expect(JSON.stringify(evidence.readData("class-packs")) === JSON.stringify(packsBeforeLeaving), "leaving the waitlist changed a class pack");
+    await expectBalance(page, baseUrl, carl, "1 credit");
+    await evidence.step("leaving-refunds-nothing");
+
+    const staff = await page.context().newPage();
+    await openSession(page, baseUrl, leaving);
+    await expectWaitlist(page, ["1. Ola Berg", "2. Nell Ward"]);
+    await openSession(staff, baseUrl, leaving);
+    await cancelBookingAndWait(staff, "Mia Lee", "Cancelled");
+    await expectRows(staff, [
+      ["Mia Lee", "Membership", "Cancelled"],
+      ["Ola Berg", "1 credit used", "Booked"],
+    ]);
+    await expectWaitlist(staff, ["1. Nell Ward"]);
+    expect(!storedBookings(evidence, leaving).some((b) => b.memberId === pam.id || b.memberId === carl.id), "promotion booked a member who had left the waitlist");
+    const promotedForm = await removeFromWaitlist(page, "Ola Berg");
+    await expectAlert(promotedForm, "Ola Berg has already been promoted from the waitlist, so they can't be removed.");
+    expect(storedWaitlist(evidence, leaving).find((e) => e.memberId === ola.id)?.status === "promoted", "removing a promoted member changed their entry");
+    expect(storedBookings(evidence, leaving).find((b) => b.memberId === ola.id)?.status === "booked", "removing a promoted member changed their booking");
+    await evidence.step("promotion-skips-removed-and-promoted-cannot-be-removed");
+
+    await staff.getByRole("form", { name: "Cancel session" }).getByRole("button", { name: "Cancel session" }).click();
+    await staff.getByTestId("booking-closed").filter({ hasText: "This session is cancelled" }).waitFor();
+    const clearedForm = await removeFromWaitlist(page, "Nell Ward");
+    await expectAlert(clearedForm, "Nell Ward is no longer waiting: the session was cancelled and its waitlist cleared.");
+    expect(storedWaitlist(evidence, leaving).find((e) => e.memberId === nell.id)?.status === "cleared", "removing a cleared member changed their entry");
+    await evidence.step("cleared-member-cannot-be-removed");
+    await staff.close();
 
     const waitMs = soonStart.getTime() - Date.now() + 2_000;
     evidence.note("waiting for the soon session to start (ms)", waitMs);

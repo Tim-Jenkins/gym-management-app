@@ -9,10 +9,13 @@ import {
   type CancelBookingResult,
   type CancelSessionResult,
   type JoinWaitlistResult,
+  type LeaveWaitlistResult,
+  leaveWaitlistRefusalMessage,
   refusalMessage,
+  WaitlistEntryId,
   waitlistRefusalMessage,
 } from "../model";
-import { bookMember, cancelBooking, cancelSessionAndBookings, editSessionWithBookings, joinWaitlist } from "./operations";
+import { bookMember, cancelBooking, cancelSessionAndBookings, editSessionWithBookings, joinWaitlist, leaveWaitlistEntry } from "./operations";
 
 function refreshSession(sessionId: string): void {
   revalidatePath("/sessions");
@@ -91,4 +94,17 @@ export async function submitWaitlistJoin(sessionId: string, _previous: JoinWaitl
   }
   refreshSession(id.data);
   return { status: "joined", memberName: member.name, position: result.position };
+}
+
+export async function submitWaitlistLeave(entryId: string): Promise<LeaveWaitlistResult> {
+  const id = WaitlistEntryId.safeParse(entryId);
+  if (!id.success) return { status: "refused", message: "This waitlist entry no longer exists." };
+  const result = await leaveWaitlistEntry(id.data, new Date());
+  if (!result.ok) {
+    if (result.reason === "missing") return { status: "refused", message: "This waitlist entry no longer exists." };
+    const member = await getMember(result.entry.memberId);
+    return { status: "refused", message: leaveWaitlistRefusalMessage(result.reason, member?.name ?? "This member") };
+  }
+  refreshSession(result.entry.sessionId);
+  return { status: "left" };
 }

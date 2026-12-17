@@ -6,6 +6,7 @@ import { BookMemberForm } from "./ui/BookMemberForm";
 import { CancelBookingButton } from "./ui/CancelBookingButton";
 import { CancelSessionButton } from "./ui/CancelSessionButton";
 import { JoinWaitlistForm } from "./ui/JoinWaitlistForm";
+import { LeaveWaitlistButton } from "./ui/LeaveWaitlistButton";
 
 export async function SessionBookingsSection({ sessionId }: { readonly sessionId: string }) {
   const id = SessionId.safeParse(sessionId);
@@ -68,7 +69,10 @@ export async function SessionBookingsSection({ sessionId }: { readonly sessionId
       ) : (
         <ol aria-labelledby="waitlist-heading">
           {waiting.map((entry, index) => (
-            <li key={entry.id} data-testid="waitlist-entry">{`${String(index + 1)}. ${nameOf(entry.memberId)}`}</li>
+            <li key={entry.id}>
+              <span data-testid="waitlist-entry">{`${String(index + 1)}. ${nameOf(entry.memberId)}`}</span>
+              <LeaveWaitlistButton entryId={entry.id} memberName={nameOf(entry.memberId)} />
+            </li>
           ))}
         </ol>
       )}

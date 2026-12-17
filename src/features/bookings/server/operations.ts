@@ -22,6 +22,8 @@ import {
   type Entitlement,
   hasAnyBooking,
   isBooked,
+  type LeaveWaitlistRefusal,
+  leaveWaitlist,
   promoteFromWaitlist,
   spotRefusal,
   WaitlistEntry,
@@ -208,5 +210,24 @@ export function joinWaitlist(
     const updated = [...waitlist, entry];
     await writeWaitlist(updated);
     return { ok: true, position: waitingFor(updated, session.id).length };
+  });
+}
+
+export function leaveWaitlistEntry(
+  entryId: WaitlistEntryId,
+  now: Date,
+): Promise<
+  | { readonly ok: true; readonly entry: WaitlistEntry }
+  | { readonly ok: false; readonly reason: LeaveWaitlistRefusal; readonly entry: WaitlistEntry }
+  | { readonly ok: false; readonly reason: "missing" }
+> {
+  return oneChangeAtATime(async () => {
+    const waitlist = await readWaitlist();
+    const entry = waitlist.find((candidate) => candidate.id === entryId);
+    if (entry === undefined) return { ok: false, reason: "missing" };
+    const result = leaveWaitlist(entry, now);
+    if (!result.ok) return { ok: false, reason: result.reason, entry };
+    await writeWaitlist(waitlist.map((candidate) => (candidate.id === entryId ? result.entry : candidate)));
+    return result;
   });
 }

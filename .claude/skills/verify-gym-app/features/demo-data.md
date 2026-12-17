@@ -19,3 +19,4 @@ Journey `demo-data`: checks the offer on an empty gym, presses it in two tabs at
 - Whether the two-tab press really overlaps depends on timing, so the journey can't always catch a double load. `src/features/demo-data/server/load.test.ts` covers it every time by running two loads concurrently in-process.
 - Session times are local wall-clock times on the server, like sessions scheduled through the form.
 - Members all get today's `joinedAt`, because they're added through `addMember`.
+- A member added by staff while demo data loads must survive the load: members and class types queue their own writes, and `load.test.ts` adds members mid-load to prove it.

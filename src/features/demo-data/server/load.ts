@@ -2,16 +2,11 @@ import "server-only";
 import { addClassType, type ClassType } from "@/features/class-types";
 import { addMember } from "@/features/members";
 import { addSession } from "@/features/sessions";
+import { createChangeQueue } from "@/lib/server/change-queue";
 import { demoClassTypes, demoMembers, demoSessions, type GymContents, isEmptyGym } from "../model";
 import { gymContents } from "./contents";
 
-let lastLoad: Promise<unknown> = Promise.resolve();
-
-function oneLoadAtATime<T>(load: () => Promise<T>): Promise<T> {
-  const result = lastLoad.then(load);
-  lastLoad = result.catch(() => undefined);
-  return result;
-}
+const oneLoadAtATime = createChangeQueue();
 
 async function addDemoClassType(input: (typeof demoClassTypes)[number]): Promise<ClassType> {
   const added = await addClassType(input);
