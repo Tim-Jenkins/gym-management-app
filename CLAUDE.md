@@ -62,7 +62,7 @@ Each rule is enforced by a check, not by this file. If a rule here has no enforc
 | Journeys aren't weakened: removed or changed assertions are listed for the verifier | `npm run verify -- audit <base>` |
 | Nothing reaches main except a PR with green CI | GitHub branch protection on `main` (required checks: `check`, `verify`, `gates`) |
 | A PR merges only with green CI on a head that is up to date with `main` | GitHub ruleset on `main` (required checks, branches up to date), merged with `gh pr merge --auto` |
-| A PR merges only after the verifier passed on that head | `kitchen` skill merge rules (not enforced by GitHub: the run report lists each verdict for the operator to sample) |
+| A PR merges only after the verifier passed on that head, or on an earlier head where `main` has since touched none of the PR's files | `verdict` status from `.github/workflows/verdict.yml` running `scripts/check-verdict.mjs` (from `main`) over the PR's `VERDICT: <X> on <sha>` comments by repo members. Required once the operator adds `verdict` to the `main` ruleset. A verdict comment can be forged; the check stops forgetting, not lying. |
 | Gate changes merge only with the operator's `gate-change` label | CI `gates` job |
 | Commits and pushes are checked early | `.githooks/pre-commit` (`npm run check`), `.githooks/pre-push` (`verify run all`); CI reruns both, so skipping them gains nothing |
 
