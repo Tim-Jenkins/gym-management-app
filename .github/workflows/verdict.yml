@@ -6,6 +6,10 @@ on:
   issue_comment:
     types: [created, edited, deleted]
 
+concurrency:
+  group: verdict-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   pull-requests: read
@@ -28,7 +32,7 @@ jobs:
           gh api "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}" > "$RUNNER_TEMP/pr.json"
           echo "head=$(jq -r .head.sha "$RUNNER_TEMP/pr.json")" >> "$GITHUB_OUTPUT"
           echo "base=$(jq -r .base.ref "$RUNNER_TEMP/pr.json")" >> "$GITHUB_OUTPUT"
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" --jq '.[] | {body, author_association} | @json' > "$RUNNER_TEMP/comments.jsonl"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" --jq '.[] | {body, author_association, updated_at} | @json' > "$RUNNER_TEMP/comments.jsonl"
           git fetch -q origin "+refs/pull/${NUMBER}/head:refs/remotes/pr/head"
       - name: Take the check from the base branch, not from the PR
         env:
