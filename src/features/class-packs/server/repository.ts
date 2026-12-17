@@ -38,6 +38,12 @@ export function sellClassPack(memberId: string, input: NewClassPack): Promise<Cl
   });
 }
 
+export function storeSeedClassPacks(seeds: readonly ClassPack[]): Promise<void> {
+  return oneChangeAtATime(async () => {
+    await writeCollection(COLLECTION, [...(await readPacks()), ...ClassPack.array().parse(seeds)]);
+  });
+}
+
 export function spendCredit(
   memberId: string,
 ): Promise<{ readonly ok: true; readonly packId: ClassPackId } | { readonly ok: false; readonly reason: "no-credits" }> {

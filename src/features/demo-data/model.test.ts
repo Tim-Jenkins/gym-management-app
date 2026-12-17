@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoClassTypes, demoMembers, demoSessions, isEmptyGym } from "./model";
+import { demoClassTypes, demoMembers, demoSessionSoon, demoSessions, isEmptyGym } from "./model";
 
 const now = new Date(2026, 11, 16, 9, 30);
 
@@ -39,6 +39,17 @@ describe("demoSessions", () => {
     const lateNight = new Date(2026, 11, 16, 23, 59);
     const first = demoSessions(lateNight)[0];
     expect(first?.startsAt.getDate()).toBe(17);
+  });
+});
+
+describe("demoSessionSoon", () => {
+  it("starts on a quarter hour between two hours and two and a quarter hours after the load, inside the 12-hour cutoff", () => {
+    for (const loadedAt of [now, new Date(2026, 11, 16, 23, 59), new Date(2026, 11, 16, 0, 0)]) {
+      const lead = demoSessionSoon(loadedAt).startsAt.getTime() - loadedAt.getTime();
+      expect(lead).toBeGreaterThanOrEqual(2 * 3_600_000);
+      expect(lead).toBeLessThanOrEqual(2.25 * 3_600_000);
+      expect(demoSessionSoon(loadedAt).startsAt.getMinutes() % 15).toBe(0);
+    }
   });
 });
 

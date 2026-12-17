@@ -21,6 +21,14 @@ export async function writeBookings(bookings: readonly Booking[]): Promise<void>
   await writeCollection(COLLECTION, bookings);
 }
 
+export function storeSeedBookings(seeds: { readonly bookings: readonly Booking[]; readonly waitlist: readonly WaitlistEntry[] }): Promise<void> {
+  return oneChangeAtATime(async () => {
+    const [bookings, waitlist] = await Promise.all([readBookings(), readWaitlist()]);
+    await writeWaitlist([...waitlist, ...WaitlistEntry.array().parse(seeds.waitlist)]);
+    await writeBookings([...bookings, ...Booking.array().parse(seeds.bookings)]);
+  });
+}
+
 export async function listSessionBookings(sessionId: string): Promise<Booking[]> {
   return (await readBookings()).filter((booking) => booking.sessionId === sessionId);
 }

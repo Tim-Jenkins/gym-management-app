@@ -14,7 +14,7 @@ export function LoadDemoDataForm({ offered }: { readonly offered: boolean }) {
     <form action={formAction} aria-label="Load demo data">
       {offered && (
         <>
-          <p>The gym is empty. Load some made-up members, class types and two weeks of sessions to try the app out.</p>
+          <p>The gym is empty. Load some made-up members, class types, sessions, bookings, waitlists and class packs to try the app out.</p>
           <button type="submit" disabled={pending}>
             {pending ? "Loading…" : "Load demo data"}
           </button>
