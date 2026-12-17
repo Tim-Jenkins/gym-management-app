@@ -1,18 +1,26 @@
 # Gym management
 
-Running a boutique fitness studio from the front desk: who the members are, which classes are on, and who is booked into them.
+Running a boutique fitness studio: who the members are, which classes are on, and who is booked into them. Staff run it from the front desk; members manage their own bookings.
 
 ## Language
 
 ### People
 
 **Staff**:
-A person working at the studio who uses the app. Staff are the only users; every action is taken by staff on a member's behalf.
+A person working at the studio who uses the staff portal. Staff can act on any member's behalf.
 _Avoid_: User, admin, operator
 
 **Member**:
-A person registered with the studio who can be booked into sessions. Members never use the app themselves.
+A person registered with the studio who can be booked into sessions. A member manages their own bookings through the member portal.
 _Avoid_: Customer, client, user, athlete
+
+**Staff portal**:
+The part of the app staff use to run the studio: members, class types, sessions and everyone's bookings.
+_Avoid_: Admin, back office, dashboard
+
+**Member portal**:
+The part of the app a member uses to manage their own bookings and see their membership.
+_Avoid_: Member app, customer portal, self-service
 
 ### Schedule
 
@@ -35,8 +43,16 @@ Whatever lets a member be booked into a session: an active membership, or an unu
 _Avoid_: Access, eligibility, subscription
 
 **Membership**:
-An arrangement that entitles a member to be booked into unlimited sessions from its start date. A member has at most one, and may have none.
+An arrangement that entitles a member to be booked into unlimited sessions from its start date until its last day, if it has one. A member has at most one, and may have none.
 _Avoid_: Subscription, contract
+
+**Last day**:
+The final date a membership covers. A membership has none until it is ended.
+_Avoid_: End date, expiry date
+
+**Ending a membership**:
+Setting its last day, today or later. Every booking the membership paid for on a session after the last day becomes Cancelled at that moment, so the spots free up for others. Bookings paid with credits are untouched. Until the last day passes it can be moved or removed; moving it earlier cancels more bookings by the same rule, and cancelled bookings are never restored.
+_Avoid_: Cancelling a membership, expiring a membership
 
 **Membership plan**:
 The kind of membership: monthly or annual.
@@ -47,7 +63,7 @@ A fixed number of credits that staff sell to a member.
 _Avoid_: Bundle, pass, punch card, package
 
 **Credit**:
-One unit of a class pack. A booking uses one credit when the member has no active membership.
+One unit of a class pack. A booking uses one credit when the member has no active membership. Credits are prepaid and never expire.
 _Avoid_: Token, point, visit
 
 ### Bookings
@@ -75,6 +91,10 @@ _Avoid_: "Cancel" on its own, deleting a session
 **Waitlist**:
 The ordered list of members waiting for a spot in a full session. Being on it uses no credit.
 _Avoid_: Queue, standby, reserve list
+
+**Leaving a waitlist**:
+A member, or staff on their behalf, taking the member off a session's waitlist before they are promoted. Nothing is refunded, because waiting uses no credit.
+_Avoid_: Cancelling a waitlist entry, unwaitlisting
 
 **Promotion**:
 Moving the first member on a session's waitlist into a Booked booking when a spot frees up before the session starts. Their entitlement is checked at that moment; a member without one is removed from the waitlist and the next is tried.
