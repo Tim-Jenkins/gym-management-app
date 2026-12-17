@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { BookingRefusal, WaitlistRefusal } from "@/features/bookings";
-import { availabilityLabel, bookingCancellationResult, bookingRefusalForMember, isUpcoming, leavesSchedule, yourPlaceLabel, scheduleChoiceResult, signedInMemberId, waitlistLeaveResult, waitlistPositionLabel, waitlistRefusalForMember } from "./model";
+import {
+  availabilityLabel,
+  bookingCancellationResult,
+  creditsLeftLabel,
+  lastDayPreviewMessage,
+  lastDaySavedMessage,
+  membershipRefusalForMember,
+  packBoughtMessage,
+  PORTAL_PAGES,
+  unreadableDateMessage,
+  bookingRefusalForMember, isUpcoming, leavesSchedule, yourPlaceLabel, scheduleChoiceResult, signedInMemberId, waitlistLeaveResult, waitlistPositionLabel, waitlistRefusalForMember } from "./model";
 
 describe("signedInMemberId", () => {
   it("reads a member id from the sign-in cookie", () => {
@@ -104,5 +114,36 @@ describe("managing my bookings", () => {
 
   it("shows a waitlist position", () => {
     expect(waitlistPositionLabel(2)).toBe("Position 2 on the waitlist");
+  });
+});
+
+describe("my membership", () => {
+  it("is in the portal nav", () => {
+    expect(PORTAL_PAGES.map((page) => page.label)).toContain("Membership");
+  });
+
+  it("refuses in words addressed to the member", () => {
+    expect(membershipRefusalForMember("has-membership", undefined)).toBe("You already have a membership. Switch its plan or end it instead.");
+    expect(membershipRefusalForMember("same-plan", undefined)).toBe("You're already on this plan.");
+    expect(membershipRefusalForMember("before-today", undefined)).toBe("Choose today or a later date.");
+    expect(membershipRefusalForMember("before-start", "19 Dec 2026")).toBe("The last day can't be before your membership starts on 19 Dec 2026.");
+  });
+
+  it("tells a missing date from one that doesn't exist", () => {
+    expect(unreadableDateMessage(null, "Choose a last day.")).toBe("Choose a last day.");
+    expect(unreadableDateMessage("  ", "Choose a last day.")).toBe("Choose a last day.");
+    expect(unreadableDateMessage("2030-02-30", "Choose a last day.")).toBe("2030-02-30 isn't a real date. Choose another.");
+  });
+
+  it("counts the bookings a last day cancels", () => {
+    expect(lastDayPreviewMessage(1, "20 Dec 2026")).toBe("This cancels 1 booking after 20 Dec 2026.");
+    expect(lastDayPreviewMessage(0, "20 Dec 2026")).toBe("This cancels 0 bookings after 20 Dec 2026.");
+    expect(lastDaySavedMessage(2, "20 Dec 2026")).toBe("Your last day is 20 Dec 2026. Cancelled 2 bookings.");
+  });
+
+  it("shows credits left in a pack", () => {
+    expect(creditsLeftLabel(1, { credits: 5 })).toBe("1 of 5 credits left");
+    expect(creditsLeftLabel(1, { credits: 1 })).toBe("1 of 1 credit left");
+    expect(packBoughtMessage(1)).toBe("You bought a pack of 1 credit.");
   });
 });

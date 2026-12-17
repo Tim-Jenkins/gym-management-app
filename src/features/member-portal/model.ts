@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { BookingRefusal, LeaveWaitlistRefusal, MemberPlace, SessionFacts, WaitlistRefusal } from "@/features/bookings";
-import { MemberId } from "@/features/members";
+import type { ClassPack } from "@/features/class-packs";
+import { MemberId, type MembershipChangeRefusal, type MembershipPlan } from "@/features/members";
 
 export const SIGNED_IN_MEMBER_COOKIE = "portal-member";
 
@@ -8,11 +9,13 @@ export const PORTAL_PATH = "/portal";
 export const PORTAL_HOME_PATH = "/portal/home";
 export const PORTAL_SCHEDULE_PATH = "/portal/schedule";
 export const PORTAL_BOOKINGS_PATH = "/portal/bookings";
+export const PORTAL_MEMBERSHIP_PATH = "/portal/membership";
 
 export const PORTAL_PAGES: readonly { readonly href: string; readonly label: string }[] = [
   { href: PORTAL_HOME_PATH, label: "Home" },
   { href: PORTAL_SCHEDULE_PATH, label: "Schedule" },
   { href: PORTAL_BOOKINGS_PATH, label: "My bookings" },
+  { href: PORTAL_MEMBERSHIP_PATH, label: "Membership" },
 ];
 
 export function signedInMemberId(cookieValue: string | undefined): MemberId | undefined {
@@ -160,4 +163,60 @@ const leaveRefusals: Record<Extract<WaitlistLeaveOutcome, { readonly status: "re
 
 export function waitlistLeaveResult(outcome: WaitlistLeaveOutcome): MyBookingResult {
   return outcome.status === "left" ? { status: "done" } : { status: "refused", message: leaveRefusals[outcome.reason] };
+}
+
+export const planName: Record<MembershipPlan, string> = { monthly: "Monthly", annual: "Annual" };
+
+export type MembershipResult = { readonly status: "idle" } | { readonly status: "done" | "refused"; readonly message: string };
+
+export type LastDayResult = MembershipResult | { readonly status: "confirm"; readonly lastDay: string; readonly message: string };
+
+export const LAST_DAY_CONFIRMATION = "yes";
+export const REMOVE_LAST_DAY = "remove";
+
+export function membershipRefusalForMember(refusal: MembershipChangeRefusal | "missing-member", startsOn: string | undefined): string {
+  switch (refusal) {
+    case "missing-member":
+      return "Your member record no longer exists. Ask the front desk.";
+    case "has-membership":
+      return "You already have a membership. Switch its plan or end it instead.";
+    case "no-membership":
+      return "You have no current membership.";
+    case "same-plan":
+      return "You're already on this plan.";
+    case "before-today":
+      return "Choose today or a later date.";
+    case "before-start":
+      return startsOn === undefined ? "The last day can't be before your membership starts." : `The last day can't be before your membership starts on ${startsOn}.`;
+  }
+}
+
+export function unreadableDateMessage(raw: unknown, missing: string): string {
+  return typeof raw === "string" && raw.trim() !== "" ? `${raw.trim()} isn't a real date. Choose another.` : missing;
+}
+
+function bookingsLabel(count: number): string {
+  return count === 1 ? "1 booking" : `${String(count)} bookings`;
+}
+
+export function lastDayPreviewMessage(cancels: number, lastDay: string): string {
+  return `This cancels ${bookingsLabel(cancels)} after ${lastDay}.`;
+}
+
+export function lastDaySavedMessage(cancelled: number, lastDay: string): string {
+  return `Your last day is ${lastDay}. Cancelled ${bookingsLabel(cancelled)}.`;
+}
+
+export const LAST_DAY_REMOVED_MESSAGE = "Last day removed. Your membership has no end.";
+
+function creditsLabel(count: number): string {
+  return count === 1 ? "1 credit" : `${String(count)} credits`;
+}
+
+export function creditsLeftLabel(left: number, pack: Pick<ClassPack, "credits">): string {
+  return `${String(left)} of ${creditsLabel(pack.credits)} left`;
+}
+
+export function packBoughtMessage(credits: number): string {
+  return `You bought a pack of ${creditsLabel(credits)}.`;
 }

@@ -19,3 +19,9 @@ button { font: inherit; min-height: 44px; padding: 8px 16px; }
 .bookings-list p { margin: 4px 0; }
 .bookings-list form button { width: 100%; margin-top: 8px; }
 .bookings-list form a { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+.membership form { display: grid; gap: 8px; margin: 12px 0; }
+.membership label { display: grid; gap: 4px; }
+.membership input, .membership select { font: inherit; min-height: 44px; box-sizing: border-box; width: 100%; }
+.membership form a { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+.membership dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+.membership dd { margin: 0; }

@@ -3,17 +3,46 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { BookingId, bookMember, cancelOwnBooking, joinWaitlist, leaveOwnWaitlistEntry, WaitlistEntryId } from "@/features/bookings";
-import { getMember, type Member, MemberId } from "@/features/members";
+import {
+  BookingId,
+  bookMember,
+  cancelOwnBooking,
+  changeMembershipLastDay,
+  joinWaitlist,
+  leaveOwnWaitlistEntry,
+  previewMembershipLastDay,
+  WaitlistEntryId,
+} from "@/features/bookings";
+import { parseNewClassPack, sellClassPack } from "@/features/class-packs";
+import {
+  formatDate,
+  getMember,
+  type Member,
+  MemberId,
+  type MembershipChangeRefusal,
+  parseMembershipDate,
+  parseMembershipPlan,
+  parseMembershipStart,
+  startMemberMembership,
+  switchMemberPlan,
+} from "@/features/members";
 import { SessionId } from "@/features/sessions";
 import {
   type BookingCancellationOutcome,
   bookingCancellationResult,
+  LAST_DAY_CONFIRMATION,
+  LAST_DAY_REMOVED_MESSAGE,
   LATE_CONFIRMATION,
+  type LastDayResult,
+  lastDayPreviewMessage,
+  lastDaySavedMessage,
   MISSING_SESSION_MESSAGE,
+  type MembershipResult,
+  membershipRefusalForMember,
   type MyBookingResult,
   PORTAL_BOOKINGS_PATH,
   PORTAL_HOME_PATH,
+  PORTAL_MEMBERSHIP_PATH,
   PORTAL_PATH,
   PORTAL_SCHEDULE_PATH,
   SIGNED_IN_MEMBER_COOKIE,
@@ -21,7 +50,11 @@ import {
   type ScheduleChoiceOutcome,
   type ScheduleChoiceResult,
   leavesSchedule,
+  packBoughtMessage,
+  planName,
+  REMOVE_LAST_DAY,
   scheduleChoiceResult,
+  unreadableDateMessage,
   type WaitlistLeaveOutcome,
   waitlistLeaveResult,
 } from "../model";
@@ -95,4 +128,68 @@ export async function submitOwnWaitlistLeave(_previous: MyBookingResult, form: F
   const outcome = await leaveForMember(form.get("entryId"), member);
   if (outcome.status === "left") refreshMyBookings();
   return waitlistLeaveResult(outcome);
+}
+
+function refreshMembership(memberIds: readonly string[], sessionIds: readonly string[]): void {
+  for (const path of [PORTAL_MEMBERSHIP_PATH, PORTAL_BOOKINGS_PATH, PORTAL_SCHEDULE_PATH, "/members"]) revalidatePath(path);
+  for (const id of new Set(memberIds)) revalidatePath(`/members/${id}`);
+  for (const id of new Set(sessionIds)) revalidatePath(`/sessions/${id}`);
+  if (sessionIds.length > 0) revalidatePath("/sessions");
+}
+
+async function refused(memberId: string, reason: MembershipChangeRefusal | "missing-member"): Promise<{ readonly status: "refused"; readonly message: string }> {
+  const startsOn = (await getMember(memberId))?.membership?.startsOn;
+  return { status: "refused", message: membershipRefusalForMember(reason, startsOn === undefined ? undefined : formatDate(startsOn)) };
+}
+
+export async function submitOwnMembershipStart(_previous: MembershipResult, form: FormData): Promise<MembershipResult> {
+  const member = await requireMember();
+  const startsOn = form.get("startsOn");
+  const parsed = parseMembershipStart({ plan: form.get("plan"), startsOn });
+  if (!parsed.ok) return { status: "refused", message: parsed.fieldErrors.plan ?? unreadableDateMessage(startsOn, "Choose a start date.") };
+  const result = await startMemberMembership(member.id, parsed.value, new Date());
+  if (!result.ok) return refused(member.id, result.reason);
+  refreshMembership([member.id], []);
+  return { status: "done", message: `Your ${planName[parsed.value.plan]} membership starts on ${formatDate(parsed.value.startsOn)}.` };
+}
+
+export async function submitOwnPlanSwitch(plan: string): Promise<MembershipResult> {
+  const member = await requireMember();
+  const chosen = parseMembershipPlan(plan);
+  if (chosen === undefined) return { status: "refused", message: "Choose monthly or annual." };
+  const result = await switchMemberPlan(member.id, chosen, new Date());
+  if (!result.ok) return refused(member.id, result.reason);
+  refreshMembership([member.id], []);
+  return { status: "done", message: `Switched to the ${planName[chosen]} plan.` };
+}
+
+async function saveOwnLastDay(member: Member, lastDay: string | null): Promise<LastDayResult> {
+  const result = await changeMembershipLastDay(member.id, lastDay, new Date());
+  if (!result.ok) return refused(member.id, result.reason);
+  refreshMembership(
+    [member.id, ...result.promotedMemberIds],
+    result.cancelled.map((booking) => booking.sessionId),
+  );
+  return { status: "done", message: lastDay === null ? LAST_DAY_REMOVED_MESSAGE : lastDaySavedMessage(result.cancelled.length, formatDate(lastDay)) };
+}
+
+export async function submitOwnLastDay(_previous: LastDayResult, form: FormData): Promise<LastDayResult> {
+  const member = await requireMember();
+  if (form.get("intent") === REMOVE_LAST_DAY) return saveOwnLastDay(member, null);
+  const raw = form.get("lastDay");
+  const lastDay = parseMembershipDate(raw);
+  if (lastDay === undefined) return { status: "refused", message: unreadableDateMessage(raw, "Choose a last day.") };
+  if (form.get("confirm") === LAST_DAY_CONFIRMATION) return saveOwnLastDay(member, lastDay);
+  const preview = await previewMembershipLastDay(member.id, lastDay, new Date());
+  if (!preview.ok) return refused(member.id, preview.reason);
+  return { status: "confirm", lastDay, message: lastDayPreviewMessage(preview.cancels, formatDate(lastDay)) };
+}
+
+export async function submitOwnClassPackPurchase(_previous: MembershipResult, form: FormData): Promise<MembershipResult> {
+  const member = await requireMember();
+  const parsed = parseNewClassPack({ credits: form.get("credits") });
+  if (!parsed.ok) return { status: "refused", message: parsed.fieldErrors.credits ?? "Enter the number of credits." };
+  const pack = await sellClassPack(member.id, parsed.value);
+  refreshMembership([member.id], []);
+  return { status: "done", message: packBoughtMessage(pack.credits) };
 }

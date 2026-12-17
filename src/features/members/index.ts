@@ -8,7 +8,18 @@ export {
   type MembershipChangeRefusal,
   membershipChangeRefusalMessage,
   parseMembershipDate,
+  parseMembershipPlan,
+  parseMembershipStart,
+  setLastDay,
   utcDate,
 } from "./model";
-export type { Member, Membership, MembershipPlan, NewMember } from "./model";
-export { addMember, changeLastDay, type CancelBookingsAfterLastDay, getMember, listMembers } from "./server/repository";
+export type { Member, Membership, MembershipPlan, MembershipStartFieldErrors, NewMember } from "./model";
+export {
+  addMember,
+  changeLastDay,
+  type CancelBookingsAfterLastDay,
+  getMember,
+  listMembers,
+  startMemberMembership,
+  switchMemberPlan,
+} from "./server/repository";

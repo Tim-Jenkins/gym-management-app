@@ -59,7 +59,7 @@ The kind of membership: monthly or annual.
 _Avoid_: Tier, package
 
 **Class pack**:
-A fixed number of credits that staff sell to a member.
+A fixed number of credits a member buys in the member portal, or staff sell to them. Nothing is paid for.
 _Avoid_: Bundle, pass, punch card, package
 
 **Credit**:

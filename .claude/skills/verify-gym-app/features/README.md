@@ -18,3 +18,4 @@ Every user-facing feature, from the user's point of view. One file per feature.
 | Member portal (sign-in shell) | [member-portal.md](member-portal.md) | `member-portal` |
 | Member portal schedule (book, join a waitlist) | [portal-schedule.md](portal-schedule.md) | `portal-schedule` |
 | Member portal my bookings (cancel, leave a waitlist) | [portal-bookings.md](portal-bookings.md) | `portal-bookings` |
+| Member portal membership and class packs | [portal-membership.md](portal-membership.md) | `portal-membership` |

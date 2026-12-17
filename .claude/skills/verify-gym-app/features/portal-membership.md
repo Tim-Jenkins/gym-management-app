@@ -1,0 +1,26 @@
+# Member portal: my membership and class packs
+
+`/portal/membership` ("Membership") in the member portal (see [member-portal.md](member-portal.md), `CONTEXT.md` Membership, Last day, Ending a membership, Class pack, Credit, and ADR 0002): a signed-in member sees and changes their own membership and buys class packs. Same rules as staff: the portal actions in `src/features/member-portal/server/actions.ts` wrap the staff operations with the member from `requireMember()` and never take a member id from the form: `startMemberMembership` and `switchMemberPlan` (members), `changeMembershipLastDay` and `previewMembershipLastDay` (bookings), `parseNewClassPack` and `sellClassPack` (class packs). See [membership.md](membership.md) and [class-packs.md](class-packs.md) for the rules.
+
+## Sub-features
+- "Your membership": with a current membership, a details list (`portal-membership-plan` "Monthly"/"Annual", `portal-membership-start`, and `portal-membership-last-day` when set). With none (never had one, or its last day has passed), `portal-membership-none` "No membership" (plus "Your last membership ended on <date>." if it did) and the "Start membership" form.
+- Start (form "Start membership"): "Plan" and "Start date" (today or later). Refusals: "Choose today or a later date.", "<value> isn't a real date. Choose another." (e.g. 2030-02-30), "Choose a start date." (empty), and from a stale page "You already have a membership. Switch its plan or end it instead."
+- Switch plan (form "Switch plan"): "Switch to Annual" / "Switch to Monthly"; keeps the start date and last day. "Switched to the <Plan> plan."
+- Last day (one form, "End membership" when there is no last day, "Move last day" when there is): a "Last day" date input, the submit button of the same name, and "Remove last day" while one is set.
+  - Pressing "End membership"/"Move last day" is only a preview: the server checks the date with the same rule as ending (`setLastDay`) and counts the bookings it would cancel with the same helper ending uses (`endedByLastDay` in `bookings/server/operations.ts`), and changes nothing. It shows an alert "This cancels N booking(s) after <date>." with "Yes, end membership"/"Yes, move last day" (sends `confirm=yes` and the previewed date) and a "Don't change" link. Every new or moved last day asks to confirm, even when it cancels 0.
+  - Confirmed: "Your last day is <date>. Cancelled N booking(s)." N is what was actually cancelled, so it can differ from the preview if bookings changed in between. Cancellations and promotion are exactly the staff ones.
+  - "Remove last day": no confirmation (it cancels nothing), "Last day removed. Your membership has no end.", field emptied. One form holds every last-day message, so a refusal never lingers after a later change.
+  - Refusals (on preview or confirm): "Choose today or a later date.", "The last day can't be before your membership starts on <date>.", "Choose a last day." (empty), "<value> isn't a real date. Choose another."
+- Class packs: each pack (`portal-class-pack`) with `portal-class-pack-left` "<left> of <n> credits left" and when it was bought, oldest first; `portal-class-packs-empty` "No class packs yet." Form "Buy class pack": "Credits" 1 to 50, the staff validation ("Enter the number of credits as a whole number from 1 to 50"); "You bought a pack of N credits." Usable straight away; staff see it in the member's credit balance.
+- Nav: "Membership" in `PORTAL_PAGES`.
+
+## How to get to it (user POV)
+Sign in at `/portal`, then "Membership" in the nav. Demo data gives Ben Hartley a last day 7 days out and Isla MacLeod a pack with 1 of 5 left.
+
+## Driving it with Playwright
+Journey `portal-membership` at 390x844: staff add Spin, Ada and Pam (monthly from today) and Tom (none); sessions on days 3, 5 (capacity 1), 7 and 9; Ada booked on 3, 5, 7 and Pam waiting on 5. Ada follows the nav link and sees Monthly from today and no packs (tap heights, no sideways scroll, no other names). She switches to Annual. A day-3 last day previews "2 bookings" and stores nothing; "Don't change" goes back. A day-5 preview says 1; staff then book her on day 9; confirming says "Cancelled 2 bookings" and cancels 7 and 9. Moving to day 3 cancels 5 and promotes Pam: staff see Ada Cancelled and Pam Booked on day 5, Ada Cancelled on 7 and 9, and her member page shows the last day, "Active until" and Annual. Yesterday, empty and 2030-02-30 are refused. Moving to day 9 cancels 0; after a refusal, "Remove last day" leaves no alert and an empty field. Packs of 0, 51 and 2.5 are refused; 5 with Tom's id slipped into the form goes to Ada only, and staff see 5 credits. Tom sees "No membership", is refused yesterday and 2030-02-30, starts Annual in 2 days, a stale tab's start is refused, and a last day of today is refused as before his start.
+
+## Gotchas
+- Client forms import only types from `../model`; constants they send (`LAST_DAY_CONFIRMATION`, `REMOVE_LAST_DAY`) come in as props from the server page.
+- React resets a form's fields after each action, refused or not, so a journey that retries in the same form waits for the field to clear before typing again.
+- The staff member page has no bookings list: the cancelled bookings show on the staff session pages; the member page shows the last day and status.
