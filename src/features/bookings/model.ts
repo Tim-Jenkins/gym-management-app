@@ -83,7 +83,7 @@ export function withdraw(
 export const WaitlistEntryId = z.uuid().brand<"WaitlistEntryId">();
 export type WaitlistEntryId = z.infer<typeof WaitlistEntryId>;
 
-export const WaitlistStatus = z.enum(["waiting", "promoted", "removed-no-entitlement", "cleared"]);
+export const WaitlistStatus = z.enum(["waiting", "promoted", "removed-no-entitlement", "cleared", "left"]);
 export type WaitlistStatus = z.infer<typeof WaitlistStatus>;
 
 export const WaitlistEntry = z.object({
@@ -128,6 +128,29 @@ function replaceEntries(waitlist: readonly WaitlistEntry[], changed: readonly Wa
 export function clearWaitlist(waitlist: readonly WaitlistEntry[], sessionId: string, now: Date): { readonly waitlist: WaitlistEntry[]; readonly cleared: number } {
   const cleared = waitingFor(waitlist, sessionId).map((entry) => leave(entry, "cleared", now));
   return { waitlist: replaceEntries(waitlist, cleared), cleared: cleared.length };
+}
+
+export type LeaveWaitlistRefusal = Exclude<WaitlistStatus, "waiting">;
+
+export function leaveWaitlist(
+  entry: WaitlistEntry,
+  now: Date,
+): { readonly ok: true; readonly entry: WaitlistEntry } | { readonly ok: false; readonly reason: LeaveWaitlistRefusal } {
+  if (entry.status !== "waiting") return { ok: false, reason: entry.status };
+  return { ok: true, entry: leave(entry, "left", now) };
+}
+
+export function leaveWaitlistRefusalMessage(refusal: LeaveWaitlistRefusal, memberName: string): string {
+  switch (refusal) {
+    case "promoted":
+      return `${memberName} has already been promoted from the waitlist, so they can't be removed.`;
+    case "removed-no-entitlement":
+      return `${memberName} was already removed from the waitlist: ${waitlistRemovalReason}.`;
+    case "cleared":
+      return `${memberName} is no longer waiting: the session was cancelled and its waitlist cleared.`;
+    case "left":
+      return `${memberName} has already left the waitlist.`;
+  }
 }
 
 export type Promotion = {
@@ -244,6 +267,11 @@ export type JoinWaitlistResult =
   | { readonly status: "joined"; readonly memberName: string; readonly position: number }
   | { readonly status: "refused"; readonly message: string }
   | { readonly status: "invalid"; readonly message: string };
+
+export type LeaveWaitlistResult =
+  | { readonly status: "idle" }
+  | { readonly status: "left" }
+  | { readonly status: "refused"; readonly message: string };
 
 export type CancelSessionResult =
   | { readonly status: "idle" }
