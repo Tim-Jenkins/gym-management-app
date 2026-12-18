@@ -1,19 +1,13 @@
 import "server-only";
-import { readCollection, writeCollection } from "@/lib/server/json-store";
+import { collection, createStore, type Reader } from "@/lib/server/json-store";
 import { ClassPack, ClassPackId, type NewClassPack, oldestFirst, refundCreditTo, spendOldestCredit, totalRemainingCredits } from "../model";
 
-const COLLECTION = "class-packs";
+const CLASS_PACKS = collection("class-packs", ClassPack);
 
-let lastChange: Promise<unknown> = Promise.resolve();
+const store = createStore([CLASS_PACKS]);
 
-function oneChangeAtATime<T>(change: () => Promise<T>): Promise<T> {
-  const result = lastChange.then(change);
-  lastChange = result.catch(() => undefined);
-  return result;
-}
-
-async function readPacks(): Promise<ClassPack[]> {
-  return readCollection(COLLECTION, ClassPack);
+async function readPacks(from: Reader = store): Promise<ClassPack[]> {
+  return from.read(CLASS_PACKS);
 }
 
 export async function listClassPacks(memberId: string): Promise<ClassPack[]> {
@@ -25,7 +19,7 @@ export async function creditBalance(memberId: string): Promise<number> {
 }
 
 export function sellClassPack(memberId: string, input: NewClassPack): Promise<ClassPack> {
-  return oneChangeAtATime(async () => {
+  return store.change(async (writer) => {
     const pack = ClassPack.parse({
       id: ClassPackId.parse(crypto.randomUUID()),
       memberId,
@@ -33,24 +27,24 @@ export function sellClassPack(memberId: string, input: NewClassPack): Promise<Cl
       creditsUsed: 0,
       soldAt: new Date().toISOString(),
     });
-    await writeCollection(COLLECTION, [...(await readPacks()), pack]);
+    await writer.write(CLASS_PACKS, [...(await readPacks(writer)), pack]);
     return pack;
   });
 }
 
 export function storeSeedClassPacks(seeds: readonly ClassPack[]): Promise<void> {
-  return oneChangeAtATime(async () => {
-    await writeCollection(COLLECTION, [...(await readPacks()), ...ClassPack.array().parse(seeds)]);
+  return store.change(async (writer) => {
+    await writer.write(CLASS_PACKS, [...(await readPacks(writer)), ...ClassPack.array().parse(seeds)]);
   });
 }
 
 export function spendCredit(
   memberId: string,
 ): Promise<{ readonly ok: true; readonly packId: ClassPackId } | { readonly ok: false; readonly reason: "no-credits" }> {
-  return oneChangeAtATime(async () => {
-    const result = spendOldestCredit(await readPacks(), memberId);
+  return store.change(async (writer) => {
+    const result = spendOldestCredit(await readPacks(writer), memberId);
     if (!result.ok) return result;
-    await writeCollection(COLLECTION, result.packs);
+    await writer.write(CLASS_PACKS, result.packs);
     return { ok: true, packId: result.packId };
   });
 }
@@ -58,10 +52,10 @@ export function spendCredit(
 export function refundCredit(
   packId: ClassPackId,
 ): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: "unknown-pack" | "nothing-to-refund" }> {
-  return oneChangeAtATime(async () => {
-    const result = refundCreditTo(await readPacks(), packId);
+  return store.change(async (writer) => {
+    const result = refundCreditTo(await readPacks(writer), packId);
     if (!result.ok) return result;
-    await writeCollection(COLLECTION, result.packs);
+    await writer.write(CLASS_PACKS, result.packs);
     return { ok: true };
   });
 }

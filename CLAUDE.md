@@ -37,7 +37,7 @@ This is Next.js 16, which differs from what you may remember. Before using a Nex
   - `model.ts`: zod schemas, types, pure logic, with `model.test.ts` next to it.
   - `server/`: data access (`repository.ts`) and server actions (`actions.ts`). Starts with `import "server-only"` or `"use server"`.
   - `ui/`: components. Client components get data as props or call server actions.
-- `src/lib/server/`: shared server code (env, storage). Storage is a JSON file per collection in `DATA_DIR`, behind each feature's repository.
+- `src/lib/server/`: shared server code (env, storage). Storage is a JSON file per collection in `DATA_DIR`, behind each feature's repository. Each repository owns one `createStore([collections])`; reads outside a change use `store.read`, and writes happen only through the `Writer` its `change()` hands you, after reading the same collection with that writer.
 - New feature: copy the shape of `src/features/members/`, then add its map file and journey in `.claude/skills/verify-gym-app/`.
 
 ## Rules and what enforces them
@@ -54,6 +54,7 @@ Each rule is enforced by a check, not by this file. If a rule here has no enforc
 | No timers (`setTimeout`, `requestAnimationFrame`, …) in UI code | `kitchen/no-imperative-timers` |
 | No comments in `src/`: say it in names, types or tests | `kitchen/no-comments` |
 | Member-portal code (`src/app/(member-portal)/`, `src/features/member-portal/`) never uses staff portal UI: no staff routes, no components other features export (ADR 0002) | `kitchen/member-portal-no-staff-ui` |
+| A collection is written only inside a `change()` of a store that owns it, after that change has read it, one change per collection at a time (no lost updates). Build the new items from that read: the check proves the read happened, not that the write used it. | `json-store` exports no read-for-write or write function. `createStore([collections])` queues each change on every collection it owns; its `Writer` throws `ForeignCollectionError` for a collection the store doesn't own, `WriteWithoutReadError` if the change didn't read that collection first, and `WriteOutsideChangeError` once the change has finished. A helper that writes takes a `Writer`. |
 | No `as`, `any` or `!`; parse unknown data with zod | `typescript-eslint` strict, `consistent-type-assertions: never`, strict `tsconfig.json` |
 | No `@ts-ignore`/`@ts-expect-error`; lint suppressions need a reason; `kitchen/*` can't be suppressed | `scripts/check-suppressions.mjs` |
 | A lint error is fixed as soon as it's written | `.claude/hooks/lint-file.mjs` (after every edit) |
