@@ -24,6 +24,7 @@ Journey `demo-data`: checks the offer on an empty gym, presses it in two tabs at
 ## Gotchas
 - Whether the two-tab press really overlaps depends on timing, so the journey can't always catch a double load. `src/features/demo-data/server/load.test.ts` covers it every time by running two loads concurrently in-process.
 - Session times are local wall-clock times on the server, like sessions scheduled through the form.
+- Membership start dates and the last day are whole calendar days from the load's studio date (`studioDateInDays`), not multiples of 24 hours, so a load near midnight on a daylight-saving change day still gets the right dates. `model.test.ts` pins this in Australia/Melbourne and America/Los_Angeles.
 - Members all get today's `joinedAt`, because they're added through `addMember`, so their past bookings predate their joining date. No rule reads `joinedAt`.
 - A booking staff make into a demo session while the load is still running isn't seen by `demoActivity`, so it could push that session over capacity. The load takes well under a second; this is accepted for demo data.
 - A member added by staff while demo data loads must survive the load: members and class types queue their own writes, and `load.test.ts` adds members mid-load to prove it.

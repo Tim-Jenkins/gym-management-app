@@ -91,16 +91,20 @@ function emailFor(name: string): string {
   return `${name.toLowerCase().replace(/[^a-z]+/g, ".")}@example.com`;
 }
 
+function studioDateInDays(now: Date, days: number): string {
+  return studioDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+}
+
 export function demoMembers(now: Date): NewMember[] {
   return demoMemberSeeds.map(({ name, plan, startsInDays }) => ({
     name,
     email: emailFor(name),
-    membership: plan === "none" ? null : { plan, startsOn: studioDate(new Date(now.getTime() + startsInDays * DAY_MS)) },
+    membership: plan === "none" ? null : { plan, startsOn: studioDateInDays(now, startsInDays) },
   }));
 }
 
 export function demoLastDays(now: Date): { readonly email: string; readonly lastDay: string }[] {
-  return demoLastDaySeeds.map(({ name, inDays }) => ({ email: emailFor(name), lastDay: studioDate(new Date(now.getTime() + inDays * DAY_MS)) }));
+  return demoLastDaySeeds.map(({ name, inDays }) => ({ email: emailFor(name), lastDay: studioDateInDays(now, inDays) }));
 }
 
 export function demoSessions(now: Date): DemoSession[] {
