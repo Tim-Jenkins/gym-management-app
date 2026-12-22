@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   currentMembership,
   hasActiveMembership,
@@ -12,8 +12,24 @@ import {
   sortByNewest,
   startMembership,
   StoredMember,
+  studioDate,
   switchPlan,
 } from "./model";
+
+const processTimeZone = process.env["TZ"];
+
+function useStudioTimeZone(zone: string) {
+  process.env["TZ"] = zone;
+}
+
+beforeEach(() => {
+  useStudioTimeZone("UTC");
+});
+
+afterEach(() => {
+  if (processTimeZone === undefined) delete process.env["TZ"];
+  else process.env["TZ"] = processTimeZone;
+});
 
 const ada = {
   id: "6f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f",
@@ -117,6 +133,60 @@ describe("hasActiveMembership with a last day", () => {
   it("is current until the last day passes", () => {
     expect(currentMembership(member, "2027-01-31")).not.toBeNull();
     expect(currentMembership(member, "2027-02-01")).toBeNull();
+  });
+});
+
+describe.each([
+  {
+    zone: "Australia/Melbourne",
+    sessions: [
+      { local: "2026-12-31 23:30", at: "2026-12-31T12:30:00.000Z", covered: false },
+      { local: "2027-01-01 00:30", at: "2026-12-31T13:30:00.000Z", covered: true },
+      { local: "2027-01-01 23:30", at: "2027-01-01T12:30:00.000Z", covered: true },
+      { local: "2027-01-31 00:30", at: "2027-01-30T13:30:00.000Z", covered: true },
+      { local: "2027-01-31 23:30", at: "2027-01-31T12:30:00.000Z", covered: true },
+      { local: "2027-02-01 00:30", at: "2027-01-31T13:30:00.000Z", covered: false },
+    ],
+  },
+  {
+    zone: "America/Los_Angeles",
+    sessions: [
+      { local: "2026-12-31 23:30", at: "2027-01-01T07:30:00.000Z", covered: false },
+      { local: "2027-01-01 00:30", at: "2027-01-01T08:30:00.000Z", covered: true },
+      { local: "2027-01-01 23:30", at: "2027-01-02T07:30:00.000Z", covered: true },
+      { local: "2027-01-31 00:30", at: "2027-01-31T08:30:00.000Z", covered: true },
+      { local: "2027-01-31 23:30", at: "2027-02-01T07:30:00.000Z", covered: true },
+      { local: "2027-02-01 00:30", at: "2027-02-01T08:30:00.000Z", covered: false },
+    ],
+  },
+  {
+    zone: "UTC",
+    sessions: [
+      { local: "2026-12-31 23:30", at: "2026-12-31T23:30:00.000Z", covered: false },
+      { local: "2027-01-01 00:30", at: "2027-01-01T00:30:00.000Z", covered: true },
+      { local: "2027-01-01 23:30", at: "2027-01-01T23:30:00.000Z", covered: true },
+      { local: "2027-01-31 00:30", at: "2027-01-31T00:30:00.000Z", covered: true },
+      { local: "2027-01-31 23:30", at: "2027-01-31T23:30:00.000Z", covered: true },
+      { local: "2027-02-01 00:30", at: "2027-02-01T00:30:00.000Z", covered: false },
+    ],
+  },
+])("a membership from 1 Jan to 31 Jan in a studio in $zone", ({ zone, sessions }) => {
+  const member = Member.parse({ ...ada, membership: { plan: "monthly", startsOn: "2027-01-01", lastDay: "2027-01-31" } });
+
+  beforeEach(() => {
+    useStudioTimeZone(zone);
+  });
+
+  it.each(sessions)("covers a session at $local local time: $covered", ({ local, at, covered }) => {
+    expect(studioDate(new Date(at))).toBe(local.slice(0, 10));
+    expect(hasActiveMembership(member, new Date(at))).toBe(covered);
+  });
+
+  it("is active until the end of the last day in the studio and has ended from the first minute after it", () => {
+    const lastMinute = sessions.find((session) => session.local === "2027-01-31 23:30");
+    const dayAfter = sessions.find((session) => session.local === "2027-02-01 00:30");
+    expect(lastMinute && membershipStatus(member, new Date(lastMinute.at))).toBe("Active until 31 Jan 2027");
+    expect(dayAfter && membershipStatus(member, new Date(dayAfter.at))).toBe("Ended 31 Jan 2027");
   });
 });
 

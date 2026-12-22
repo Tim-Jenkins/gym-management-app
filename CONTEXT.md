@@ -47,7 +47,7 @@ An arrangement that entitles a member to be booked into unlimited sessions from 
 _Avoid_: Subscription, contract
 
 **Last day**:
-The final date a membership covers. A membership has none until it is ended.
+The final date a membership covers. A membership has none until it is ended. Like the start date, it is a calendar date in the studio's time zone: a session is covered when the date it starts on, in that zone, falls between them.
 _Avoid_: End date, expiry date
 
 **Ending a membership**:

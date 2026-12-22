@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cancellationStatus } from "@/features/bookings";
 import { type ClassType, ClassTypeId } from "@/features/class-types";
-import { hasActiveMembership, type Member, MemberId } from "@/features/members";
+import { hasActiveMembership, type Member, MemberId, studioDate } from "@/features/members";
 import { type DemoActivity, demoActivity, demoClassTypes, demoLastDays, demoMembers, demoSessionSoon, demoSessions, sessionRecord } from "./model";
 
 const randomUUID = () => crypto.randomUUID();
@@ -139,7 +139,7 @@ describe.each(loadTimes.map((now) => ({ now, gym: loadAt(now) })))("demo activit
     const ending = gym.members.filter(({ membership }) => membership?.lastDay !== null && membership?.lastDay !== undefined);
     expect(ending).toHaveLength(1);
     const lastDay = ending[0]?.membership?.lastDay ?? "";
-    expect(lastDay > now.toISOString().slice(0, 10)).toBe(true);
-    expect(lastDay <= new Date(now.getTime() + 7 * DAY_MS).toISOString().slice(0, 10)).toBe(true);
+    expect(lastDay > studioDate(now)).toBe(true);
+    expect(lastDay <= studioDate(new Date(now.getTime() + 7 * DAY_MS))).toBe(true);
   });
 });

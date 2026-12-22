@@ -1,6 +1,6 @@
 import "server-only";
 import { ClassPackId, refundCredit, spendCredit } from "@/features/class-packs";
-import { changeLastDay, getMember, hasActiveMembership, type Member, type MembershipChangeRefusal, setLastDay, utcDate } from "@/features/members";
+import { changeLastDay, getMember, hasActiveMembership, type Member, type MembershipChangeRefusal, setLastDay, studioDate } from "@/features/members";
 import {
   cancelSession,
   type EditSessionResult,
@@ -347,7 +347,7 @@ function cancelBookingsAfterLastDay(
 function endedByLastDay(bookings: readonly Booking[], sessions: ReadonlyMap<string, Session>, memberId: string, lastDay: string): Booking[] {
   return cancelledByLastDay(bookings, memberId, lastDay, (sessionId) => {
     const session = sessions.get(sessionId);
-    return session === undefined ? undefined : utcDate(sessionStartsAt(session));
+    return session === undefined ? undefined : studioDate(sessionStartsAt(session));
   });
 }
 
@@ -358,7 +358,7 @@ export async function previewMembershipLastDay(
 ): Promise<{ readonly ok: true; readonly cancels: number } | { readonly ok: false; readonly reason: MembershipChangeRefusal | "missing-member" }> {
   const member = await getMember(memberId);
   if (member === undefined) return { ok: false, reason: "missing-member" };
-  const allowed = setLastDay(member, lastDay, utcDate(now));
+  const allowed = setLastDay(member, lastDay, studioDate(now));
   if (!allowed.ok) return allowed;
   const bookings = await readBookings();
   return { ok: true, cancels: endedByLastDay(bookings, await memberSessions(bookings, memberId), memberId, lastDay).length };
@@ -375,6 +375,6 @@ export async function membershipBookingDates(memberId: string): Promise<string[]
   const sessions = await memberSessions(bookings, memberId);
   return bookings.flatMap((booking) => {
     const session = sessions.get(booking.sessionId);
-    return session === undefined ? [] : [utcDate(sessionStartsAt(session))];
+    return session === undefined ? [] : [studioDate(sessionStartsAt(session))];
   });
 }

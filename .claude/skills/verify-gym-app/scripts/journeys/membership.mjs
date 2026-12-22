@@ -17,8 +17,8 @@ function daysFromNow(days, hours, minutes) {
   return date;
 }
 
-function utcDate(date) {
-  return date.toISOString().slice(0, 10);
+function studioDate(date) {
+  return wallClock(date).slice(0, 10);
 }
 
 function formatDate(isoDate) {
@@ -97,7 +97,7 @@ async function scheduleSession(page, baseUrl, evidence, { startsAt, coach, capac
   await form.getByRole("status").filter({ hasText: "Scheduled Spin" }).waitFor();
   const session = evidence.readData("sessions").find((s) => s.coach === coach);
   expect(session !== undefined, `session with coach ${coach} was not stored`);
-  return { ...session, date: utcDate(new Date(session.startsAt)) };
+  return { ...session, date: studioDate(new Date(session.startsAt)) };
 }
 
 async function openSession(page, baseUrl, session) {
@@ -137,11 +137,11 @@ async function chooseLastDay(page, formName, lastDay, preview) {
 
 export default {
   description:
-    "Membership changes on a member's page: start (only with no current membership, today or later), switch plan (start date and last day kept), end with a last day today or later that cancels (never late-cancels) every membership booking on a later session and promotes the waitlist, with a preview count first; credit bookings stay; the ended membership can't pay after the last day; moving the last day earlier cancels more, moving it later or removing it restores nothing.",
+    "Membership changes on a member's page: start (only with no current membership, today or later), switch plan (start date and last day kept), end with a last day today or later that cancels (never late-cancels) every membership booking on a later session and promotes the waitlist, with a preview count first; credit bookings stay; the ended membership can't pay after the last day; moving the last day earlier cancels more, moving it later or removing it restores nothing; start date and last day are the studio's local dates, so sessions at 00:30 and 23:30 local fall on the right side of them.",
   covers: ["src/features/members/", "src/features/bookings/", "src/app/(staff-portal)/members/[id]/"],
   async run({ page, baseUrl, evidence }) {
-    const today = utcDate(new Date());
-    const yesterday = utcDate(new Date(Date.now() - 86_400_000));
+    const today = studioDate(new Date());
+    const yesterday = studioDate(daysFromNow(-1, 12, 0));
     await addClassType(page, baseUrl);
     const mia = await addMember(page, baseUrl, evidence, { name: "Mia Lee", email: "mia@example.com", credits: 1 });
     const pam = await addMember(page, baseUrl, evidence, { name: "Pam Roy", email: "pam@example.com", membershipStartsOn: today });
@@ -260,7 +260,7 @@ export default {
     await openMember(page, baseUrl, nell);
     const nellStart = page.getByRole("form", { name: "Start membership" });
     await nellStart.getByLabel("Plan").selectOption("annual");
-    await nellStart.getByLabel("Start date").fill(utcDate(new Date(Date.now() + 2 * 86_400_000)));
+    await nellStart.getByLabel("Start date").fill(studioDate(daysFromNow(2, 12, 0)));
     await nellStart.getByRole("button", { name: "Start membership" }).click();
     await expectText(page, "member-membership", "Annual");
     const nellEnd = await chooseLastDay(page, "End membership", today, "This cancels 0 bookings paid by the membership after the last day.");
@@ -268,5 +268,20 @@ export default {
     await expectAlert(nellEnd, "The last day can't be before the membership starts on");
     expect(storedMember(evidence, nell).membership.lastDay === null, "a last day before the start was stored");
     await evidence.step("future-membership-rules");
+
+    const lou = await addMember(page, baseUrl, evidence, { name: "Lou Kim", email: "lou@example.com", membershipStartsOn: studioDate(daysFromNow(2, 12, 0)) });
+    const beforeStart = await scheduleSession(page, baseUrl, evidence, { startsAt: daysFromNow(1, 23, 30), coach: "Eve Of Start", capacity: 5 });
+    const startMorning = await scheduleSession(page, baseUrl, evidence, { startsAt: daysFromNow(2, 0, 30), coach: "Start Morning", capacity: 5 });
+    const lastNight = await scheduleSession(page, baseUrl, evidence, { startsAt: daysFromNow(4, 23, 30), coach: "Last Night", capacity: 5 });
+    const nextMorning = await scheduleSession(page, baseUrl, evidence, { startsAt: daysFromNow(5, 0, 30), coach: "Next Morning", capacity: 5 });
+    await book(page, baseUrl, beforeStart, "Lou Kim", { alert: "Lou Kim has no active membership and no credits left, so they can't be booked." });
+    for (const session of [startMorning, lastNight, nextMorning]) await book(page, baseUrl, session, "Lou Kim", { status: "Booked Lou Kim on their membership." });
+    await openMember(page, baseUrl, lou);
+    const louEnd = await chooseLastDay(page, "End membership", lastNight.date, "This cancels 1 booking paid by the membership after the last day.");
+    await louEnd.getByRole("button", { name: "End membership" }).click();
+    await expectStatus(page.getByRole("form", { name: "Move last day", exact: true }), `Last day set to ${formatDate(lastNight.date)}. Cancelled 1 booking.`);
+    const louShown = bookingStatuses(evidence, lou, [startMorning, lastNight, nextMorning]);
+    expect(JSON.stringify(louShown) === JSON.stringify(["booked", "booked", "cancelled"]), `around local midnight, Lou's bookings are ${JSON.stringify(louShown)}`);
+    await evidence.step("local-midnight-edges");
   },
 };

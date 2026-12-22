@@ -1,7 +1,7 @@
 import { type Booking, BookingId, type WaitlistEntry, WaitlistEntryId } from "@/features/bookings";
 import { type ClassPack, ClassPackId } from "@/features/class-packs";
 import type { ClassType, NewClassType } from "@/features/class-types";
-import { hasActiveMembership, type Member, type NewMember, utcDate } from "@/features/members";
+import { hasActiveMembership, type Member, type NewMember, studioDate } from "@/features/members";
 import { type Session, SessionId } from "@/features/sessions";
 
 const MINUTE_MS = 60_000;
@@ -95,12 +95,12 @@ export function demoMembers(now: Date): NewMember[] {
   return demoMemberSeeds.map(({ name, plan, startsInDays }) => ({
     name,
     email: emailFor(name),
-    membership: plan === "none" ? null : { plan, startsOn: utcDate(new Date(now.getTime() + startsInDays * DAY_MS)) },
+    membership: plan === "none" ? null : { plan, startsOn: studioDate(new Date(now.getTime() + startsInDays * DAY_MS)) },
   }));
 }
 
 export function demoLastDays(now: Date): { readonly email: string; readonly lastDay: string }[] {
-  return demoLastDaySeeds.map(({ name, inDays }) => ({ email: emailFor(name), lastDay: utcDate(new Date(now.getTime() + inDays * DAY_MS)) }));
+  return demoLastDaySeeds.map(({ name, inDays }) => ({ email: emailFor(name), lastDay: studioDate(new Date(now.getTime() + inDays * DAY_MS)) }));
 }
 
 export function demoSessions(now: Date): DemoSession[] {

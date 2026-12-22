@@ -1,5 +1,5 @@
 import { listClassPacks, remainingCredits } from "@/features/class-packs";
-import { currentMembership, formatDate, utcDate } from "@/features/members";
+import { currentMembership, formatDate, studioDate } from "@/features/members";
 import { creditsLeftLabel, LAST_DAY_CONFIRMATION, planName, PORTAL_MEMBERSHIP_PATH, REMOVE_LAST_DAY } from "./model";
 import { requireMember } from "./server/signed-in-member";
 import { BuyClassPackForm } from "./ui/BuyClassPackForm";
@@ -9,7 +9,7 @@ import { SwitchOwnPlanForm } from "./ui/SwitchOwnPlanForm";
 
 export async function PortalMembershipPage() {
   const member = await requireMember();
-  const today = utcDate(new Date());
+  const today = studioDate(new Date());
   const membership = currentMembership(member, today);
   const packs = await listClassPacks(member.id);
   const other = membership?.plan === "monthly" ? "annual" : "monthly";

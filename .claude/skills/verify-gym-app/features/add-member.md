@@ -3,7 +3,7 @@
 The "Add member" form at the top of `/members`.
 
 ## Sub-features
-- Valid submission with a membership: Membership (Monthly or Annual) and a Start date (defaults to today, UTC). Shows "Added <name>.", resets the form, adds a row with the plan, start date and status, stores the member with the email lowercased and `membership: { plan, startsOn }`.
+- Valid submission with a membership: Membership (Monthly or Annual) and a Start date (defaults to today in the studio's time zone). Shows "Added <name>.", resets the form, adds a row with the plan, start date and status, stores the member with the email lowercased and `membership: { plan, startsOn }`.
 - Valid submission with "No membership": the start date is ignored, the row shows "No membership", and the member is stored with `membership: null` (they will book with class-pack credits).
 - Validation: an empty name or invalid email shows an alert next to each field, and nothing is stored. A name over 120 characters shows "Keep the name to 120 characters or fewer". A membership with no start date shows "Enter the membership start date".
 - Duplicate email: shows "<email> is already a member." and nothing is stored.
