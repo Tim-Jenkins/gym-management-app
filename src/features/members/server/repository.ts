@@ -13,7 +13,7 @@ import {
   startMembership,
   StoredMember,
   switchPlan,
-  utcDate,
+  studioDate,
 } from "../model";
 
 const MEMBERS = collection("members", StoredMember);
@@ -70,11 +70,11 @@ function changeMember(id: string, change: (member: Member) => MembershipChange) 
 }
 
 export function startMemberMembership(id: string, start: MembershipStart, now: Date) {
-  return changeMember(id, (member) => startMembership(member, start, utcDate(now)));
+  return changeMember(id, (member) => startMembership(member, start, studioDate(now)));
 }
 
 export function switchMemberPlan(id: string, plan: MembershipPlan, now: Date) {
-  return changeMember(id, (member) => switchPlan(member, plan, utcDate(now)));
+  return changeMember(id, (member) => switchPlan(member, plan, studioDate(now)));
 }
 
 export type CancelBookingsAfterLastDay<T> = (member: Member, lastDay: string | null) => Promise<T>;
@@ -89,7 +89,7 @@ export async function changeLastDay<T>(
   | { readonly ok: false; readonly reason: MembershipChangeRefusal | "missing-member" }
 > {
   return store.change(async (writer) => {
-    const changed = await changeMemberNow(writer, id, (member) => setLastDay(member, lastDay, utcDate(now)));
+    const changed = await changeMemberNow(writer, id, (member) => setLastDay(member, lastDay, studioDate(now)));
     if (!changed.ok) return changed;
     return { ok: true, member: changed.member, cancelled: await cancelBookingsAfterLastDay(changed.member, lastDay) };
   });

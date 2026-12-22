@@ -6,13 +6,28 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addClassType } from "@/features/class-types";
 import { addMember, getMember, type Member } from "@/features/members";
 import { addSession, type Session } from "@/features/sessions";
-import { bookMember, cancelBooking, cancelOwnBooking, changeMembershipLastDay, joinWaitlist, leaveOwnWaitlistEntry, previewMembershipLastDay } from "./operations";
+import {
+  bookMember,
+  cancelBooking,
+  cancelOwnBooking,
+  changeMembershipLastDay,
+  joinWaitlist,
+  leaveOwnWaitlistEntry,
+  membershipBookingDates,
+  previewMembershipLastDay,
+} from "./operations";
 import { readBookings, readWaitlist } from "./repository";
 
 let dataDir = "";
 const previousDataDir = process.env["DATA_DIR"];
+const processTimeZone = process.env["TZ"];
+
+function useStudioTimeZone(zone: string) {
+  process.env["TZ"] = zone;
+}
 
 beforeEach(async () => {
+  useStudioTimeZone("UTC");
   dataDir = await mkdtemp(path.join(tmpdir(), "bookings-operations-"));
   process.env["DATA_DIR"] = dataDir;
 });
@@ -20,6 +35,8 @@ beforeEach(async () => {
 afterEach(async () => {
   if (previousDataDir === undefined) delete process.env["DATA_DIR"];
   else process.env["DATA_DIR"] = previousDataDir;
+  if (processTimeZone === undefined) delete process.env["TZ"];
+  else process.env["TZ"] = processTimeZone;
   await rm(dataDir, { recursive: true, force: true });
 });
 
@@ -127,6 +144,43 @@ describe("ending a membership", () => {
   it("refuses a last day before today", async () => {
     const mia = await member("Mia");
     expect(await changeMembershipLastDay(mia.id, "2030-02-28", NOW)).toEqual({ ok: false, reason: "before-today" });
+  });
+});
+
+describe.each(["Australia/Melbourne", "America/Los_Angeles", "UTC"])("a membership in a studio in %s", (zone) => {
+  beforeEach(() => {
+    useStudioTimeZone(zone);
+  });
+
+  async function localSession(month: number, day: number, hour: number, minute: number): Promise<Session> {
+    const added = await addClassType({ name: "Spin", defaultDurationMinutes: 45, defaultCapacity: 20 });
+    const classType = added.ok ? added.classType : added.existing;
+    return addSession({ classTypeId: classType.id, startsAt: new Date(2030, month - 1, day, hour, minute), coach: "Rae", capacity: 5 }, classType);
+  }
+
+  it("pays only for sessions from the first minute of the start date in the studio", async () => {
+    const added = await addMember({ name: "Sol", email: "sol@example.com", membership: { plan: "monthly", startsOn: "2030-03-03" } });
+    if (!added.ok) throw new Error("could not add Sol");
+    const dayBefore = await localSession(3, 2, 23, 30);
+    const firstMinutes = await localSession(3, 3, 0, 30);
+
+    expect(await bookMember(dayBefore.id, added.member, NOW)).toEqual({ ok: false, reason: "no-entitlement" });
+    const booked = await bookMember(firstMinutes.id, added.member, NOW);
+    expect(booked.ok && booked.booking.entitlement).toEqual({ kind: "membership" });
+  });
+
+  it("ending it keeps a session late on the last day in the studio and cancels one early the next day", async () => {
+    const mia = await member("Mia");
+    const lateOnLastDay = await book((await localSession(3, 2, 23, 30)).id, mia);
+    const earlyNextDay = await book((await localSession(3, 3, 0, 30)).id, mia);
+
+    expect(await previewMembershipLastDay(mia.id, LAST_DAY, NOW)).toEqual({ ok: true, cancels: 1 });
+    const result = await changeMembershipLastDay(mia.id, LAST_DAY, NOW);
+
+    expect(result.ok && result.cancelled.map((booking) => booking.id)).toEqual([earlyNextDay.id]);
+    expect(await statusOf(lateOnLastDay.id)).toBe("booked");
+    expect(await statusOf(earlyNextDay.id)).toBe("cancelled");
+    expect(await membershipBookingDates(mia.id)).toEqual([LAST_DAY]);
   });
 });
 

@@ -11,7 +11,7 @@ export {
   parseMembershipPlan,
   parseMembershipStart,
   setLastDay,
-  utcDate,
+  studioDate,
 } from "./model";
 export type { Member, Membership, MembershipPlan, MembershipStartFieldErrors, NewMember } from "./model";
 export {

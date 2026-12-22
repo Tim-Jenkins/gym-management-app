@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { studioDate } from "@/features/members";
 import { demoClassTypes, demoMembers, demoSessionSoon, demoSessions, isEmptyGym } from "./model";
 
 const now = new Date(2026, 11, 16, 9, 30);
@@ -12,7 +13,7 @@ describe("demoMembers", () => {
 
   it("mixes monthly, annual, no membership and a membership that hasn't started yet", () => {
     const members = demoMembers(now);
-    const today = now.toISOString().slice(0, 10);
+    const today = studioDate(now);
     expect(members.some((member) => member.membership === null)).toBe(true);
     expect(members.some((member) => member.membership?.plan === "monthly")).toBe(true);
     expect(members.some((member) => member.membership?.plan === "annual")).toBe(true);

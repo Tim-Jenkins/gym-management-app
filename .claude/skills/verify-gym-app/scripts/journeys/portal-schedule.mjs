@@ -13,8 +13,8 @@ function wallClock(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function utcDate(date) {
-  return date.toISOString().slice(0, 10);
+function studioDate(date) {
+  return wallClock(date).slice(0, 10);
 }
 
 function daysFromNow(days, hours, minutes) {
@@ -176,7 +176,7 @@ export default {
     "Member portal schedule at phone size: upcoming sessions with class type, time, coach and spots left or 'Full, N waiting', never another member's name; book and join a waitlist for the signed-in member only (a tampered member id is ignored) under the staff rules and refusals (cancelled, started, already booked, full, no entitlement, already waiting, not full), membership before credit; bookings show up across both portals.",
   covers: ["src/features/member-portal/", "src/app/(member-portal)/", "src/features/bookings/"],
   async run({ page, baseUrl, evidence }) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = studioDate(new Date());
     await addClassType(page, baseUrl);
     const ada = await addMember(page, baseUrl, evidence, { name: "Ada Lovelace", email: "ada@example.com", membershipStartsOn: today });
     const grace = await addMember(page, baseUrl, evidence, { name: "Grace Hopper", email: "grace@example.com", credits: 3 });
@@ -331,7 +331,7 @@ export default {
     expect(JSON.stringify(kimWaiting) === JSON.stringify(["1. Nell Ward"]), `staff portal shows waitlist ${JSON.stringify(kimWaiting)} for Kim's session`);
     evidence.note("staff portal on Kim's session after portal bookings and waitlist", { bookings: kimRows, waitlist: kimWaiting });
 
-    const lastDay = utcDate(new Date(ivy.startsAt));
+    const lastDay = studioDate(new Date(ivy.startsAt));
     await staff.goto(`${baseUrl}/members/${lee.id}`);
     const end = staff.getByRole("form", { name: "End membership", exact: true });
     await end.getByLabel("Last day").fill(lastDay);

@@ -2,6 +2,11 @@ function expect(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function studioDate(at) {
+  const date = new Date(at);
+  return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 export default {
   description: "Demo data: an empty gym offers it on the home page; two tabs pressing it at once load it exactly once (the other is refused); it fills members, class types, a past week and two weeks ahead of sessions, bookings (past, upcoming, one inside the cutoff), a full session with a waitlist that promotes on cancelling, class packs (one nearly used up) and a membership with a last day next week, all obeying the domain rules; and the offer goes away.",
   covers: ["src/features/demo-data/", "src/app/(staff-portal)/page.tsx"],
@@ -97,11 +102,11 @@ export default {
       "members should only wait for a full session they aren't booked into",
     );
 
-    const today = new Date(now).toISOString().slice(0, 10);
+    const today = studioDate(now);
     const coversDate = (member, date) => member.membership !== null && member.membership.startsOn <= date && (member.membership.lastDay === null || date <= member.membership.lastDay);
     const memberById = new Map(members.map((member) => [member.id, member]));
     for (const booking of bookings) {
-      const date = new Date(sessionById.get(booking.sessionId).startsAt).toISOString().slice(0, 10);
+      const date = studioDate(sessionById.get(booking.sessionId).startsAt);
       const member = memberById.get(booking.memberId);
       if (booking.entitlement.kind === "membership") {
         expect(coversDate(member, date), `${member.name} has a membership-paid booking on ${date}, outside their membership`);
@@ -118,7 +123,7 @@ export default {
     const nearlyUsedUp = packs.find((pack) => pack.credits - pack.creditsUsed === 1);
     expect(nearlyUsedUp !== undefined, "one class pack should have exactly one credit left");
 
-    const inSevenDays = new Date(now + 7 * DAY).toISOString().slice(0, 10);
+    const inSevenDays = studioDate(now + 7 * DAY);
     const ending = members.find((member) => member.membership?.lastDay !== null && member.membership?.lastDay !== undefined);
     expect(ending !== undefined && ending.membership.lastDay > today && ending.membership.lastDay <= inSevenDays, "one membership should have a last day within the next week");
     const insideCutoff = upcoming.find((session) => startOf(session) < now + 12 * HOUR && booked.some((booking) => booking.sessionId === session.id));

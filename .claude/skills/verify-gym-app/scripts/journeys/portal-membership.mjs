@@ -3,7 +3,6 @@ function expect(condition, message) {
 }
 
 const PHONE = { width: 390, height: 844 };
-const DAY_MS = 86_400_000;
 
 function pad(value) {
   return String(value).padStart(2, "0");
@@ -20,8 +19,8 @@ function daysFromNow(days, hours, minutes) {
   return date;
 }
 
-function utcDate(date) {
-  return date.toISOString().slice(0, 10);
+function studioDate(date) {
+  return wallClock(date).slice(0, 10);
 }
 
 function formatDate(isoDate) {
@@ -67,7 +66,7 @@ async function scheduleSession(page, baseUrl, evidence, { startsAt, coach, capac
   await form.getByRole("status").filter({ hasText: "Scheduled Spin" }).waitFor();
   const session = evidence.readData("sessions").find((s) => s.coach === coach);
   expect(session !== undefined, `session with coach ${coach} was not stored`);
-  return { ...session, date: utcDate(new Date(session.startsAt)) };
+  return { ...session, date: studioDate(new Date(session.startsAt)) };
 }
 
 async function openStaffSession(page, baseUrl, session) {
@@ -195,9 +194,9 @@ export default {
     "Member portal 'Membership' at phone size: shows the member's plan, start date and last day, and each class pack's credits left. The member switches plan, ends the membership (the server previews 'This cancels N bookings after <date>' and changes nothing until they confirm; the confirmed result gives the real count), moves the last day earlier (cancelling more and promoting the waitlist, as staff see) or later, removes it, starts a membership, and buys a class pack of 1 to 50 credits, all with the staff rules and only for the signed-in member.",
   covers: ["src/features/member-portal/", "src/app/(member-portal)/", "src/features/bookings/", "src/features/members/", "src/features/class-packs/"],
   async run({ page, baseUrl, evidence }) {
-    const today = utcDate(new Date());
-    const yesterday = utcDate(new Date(Date.now() - DAY_MS));
-    const inTwoDays = utcDate(new Date(Date.now() + 2 * DAY_MS));
+    const today = studioDate(new Date());
+    const yesterday = studioDate(daysFromNow(-1, 12, 0));
+    const inTwoDays = studioDate(daysFromNow(2, 12, 0));
     await addClassType(page, baseUrl);
     const ada = await addMember(page, baseUrl, evidence, { name: "Ada Lovelace", email: "ada@example.com", membershipStartsOn: today });
     await addMember(page, baseUrl, evidence, { name: "Pam Roy", email: "pam@example.com", membershipStartsOn: today });

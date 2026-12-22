@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { currentMembership, formatDate, membershipStatus, utcDate } from "./model";
+import { currentMembership, formatDate, membershipStatus, studioDate } from "./model";
 import { getMember } from "./server/repository";
 import { planLabel } from "./ui/planLabel";
 import { StartMembershipForm } from "./ui/StartMembershipForm";
@@ -11,7 +11,7 @@ export async function MemberPage({ id, endMembership }: { readonly id: string; r
   const member = await getMember(id);
   if (member === undefined) notFound();
   const now = new Date();
-  const today = utcDate(now);
+  const today = studioDate(now);
   const current = currentMembership(member, today);
   return (
     <main>

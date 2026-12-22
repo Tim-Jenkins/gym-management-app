@@ -1,11 +1,11 @@
-import { currentMembership, getMember, utcDate } from "@/features/members";
+import { currentMembership, getMember, studioDate } from "@/features/members";
 import { membershipBookingDates } from "./server/operations";
 import { MembershipLastDayForm } from "./ui/MembershipLastDayForm";
 import { RemoveLastDayButton } from "./ui/RemoveLastDayButton";
 
 export async function MembershipLastDaySection({ memberId }: { readonly memberId: string }) {
   const member = await getMember(memberId);
-  const today = utcDate(new Date());
+  const today = studioDate(new Date());
   const membership = member === undefined ? null : currentMembership(member, today);
   if (member === undefined || membership === null) return null;
   const sessionDates = await membershipBookingDates(member.id);

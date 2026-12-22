@@ -52,7 +52,7 @@ const MemberStoredBeforeStartDates = z
   })
   .transform(({ plan, ...member }): Member => ({
     ...member,
-    membership: { plan, startsOn: utcDate(new Date(member.joinedAt)), lastDay: null },
+    membership: { plan, startsOn: studioDate(new Date(member.joinedAt)), lastDay: null },
   }));
 
 export const StoredMember = z.union([Member, MemberStoredBeforeStartDates]);
@@ -85,8 +85,12 @@ export function parseNewMember(
   return { ok: true, value: { name, email, membership: { plan, startsOn: start.data } } };
 }
 
-export function utcDate(at: Date): string {
-  return at.toISOString().slice(0, 10);
+function twoDigits(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+export function studioDate(at: Date): string {
+  return `${String(at.getFullYear())}-${twoDigits(at.getMonth() + 1)}-${twoDigits(at.getDate())}`;
 }
 
 export function coversDate(membership: Membership, date: string): boolean {
@@ -94,7 +98,7 @@ export function coversDate(membership: Membership, date: string): boolean {
 }
 
 export function hasActiveMembership(member: Member, at: Date): boolean {
-  return member.membership !== null && coversDate(member.membership, utcDate(at));
+  return member.membership !== null && coversDate(member.membership, studioDate(at));
 }
 
 export function currentMembership(member: Member, today: string): Membership | null {
@@ -112,7 +116,7 @@ export function formatDate(isoDate: string): string {
 export function membershipStatus(member: Member, at: Date): string {
   const { membership } = member;
   if (membership === null) return "No membership";
-  if (currentMembership(member, utcDate(at)) === null && membership.lastDay !== null) return `Ended ${formatDate(membership.lastDay)}`;
+  if (currentMembership(member, studioDate(at)) === null && membership.lastDay !== null) return `Ended ${formatDate(membership.lastDay)}`;
   if (!hasActiveMembership(member, at)) return `Starts ${formatDate(membership.startsOn)}`;
   return membership.lastDay === null ? "Active" : `Active until ${formatDate(membership.lastDay)}`;
 }

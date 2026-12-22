@@ -17,6 +17,10 @@ function daysFromNow(days, hours, minutes) {
   return date;
 }
 
+function studioDate(date) {
+  return wallClock(date).slice(0, 10);
+}
+
 function nextMinuteAtLeast(secondsAhead) {
   const date = new Date(Date.now() + secondsAhead * 1000);
   date.setSeconds(0, 0);
@@ -135,7 +139,7 @@ export default {
     "Bookings: book on a membership or a credit, refuse with no entitlement / already booked / full / cancelled / started, cancel before the cutoff (credit back) and after it (credit forfeited), refuse a cancel once the session has started, cancel a session (every booking cancelled, credits back), and session edits limited by bookings.",
   covers: ["src/features/bookings/", "src/app/(staff-portal)/sessions/[id]/"],
   async run({ page, baseUrl, evidence }) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = studioDate(new Date());
     await addClassType(page, baseUrl);
     const mia = await addMember(page, baseUrl, evidence, { name: "Mia Lee", email: "mia@example.com", membershipStartsOn: today, credits: 1 });
     const carl = await addMember(page, baseUrl, evidence, { name: "Carl Diaz", email: "carl@example.com", credits: 2 });
