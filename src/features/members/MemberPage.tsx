@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { currentMembership, formatDate, membershipStatus, studioDate } from "./model";
+import { currentMembership, formatDate, formatStudioDate, membershipStatus, studioDate } from "./model";
 import { getMember } from "./server/repository";
 import { planLabel } from "./ui/planLabel";
 import { StartMembershipForm } from "./ui/StartMembershipForm";
@@ -39,7 +39,7 @@ export async function MemberPage({ id, endMembership }: { readonly id: string; r
         <dt>Status</dt>
         <dd data-testid="member-status">{membershipStatus(member, now)}</dd>
         <dt>Joined</dt>
-        <dd>{formatDate(member.joinedAt.slice(0, 10))}</dd>
+        <dd data-testid="member-joined">{formatStudioDate(new Date(member.joinedAt))}</dd>
       </dl>
       <section aria-labelledby="membership-heading">
         <h2 id="membership-heading">Membership</h2>

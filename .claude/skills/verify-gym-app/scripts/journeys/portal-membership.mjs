@@ -328,6 +328,8 @@ export default {
     await buy.getByRole("button", { name: "Buy class pack" }).click();
     await expectStatus(buy, "You bought a pack of 5 credits.");
     await expectText(page, "portal-class-pack-left", "5 of 5 credits left");
+    const bought = (await page.getByTestId("portal-class-pack").textContent())?.trim();
+    expect(bought?.endsWith(`Bought ${formatDate(studioDate(new Date()))}`), `a pack bought today shows ${JSON.stringify(bought)}`);
     const adaPacks = packsOf(evidence, ada);
     expect(adaPacks.length === 1 && adaPacks[0].credits === 5 && adaPacks[0].creditsUsed === 0, `Ada's packs are ${JSON.stringify(adaPacks)}`);
     expect(packsOf(evidence, tom).length === 0, "a member id slipped into the form bought a pack for another member");

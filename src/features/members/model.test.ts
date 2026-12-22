@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   currentMembership,
+  formatStudioDate,
   hasActiveMembership,
   Member,
   memberCountLabel,
@@ -187,6 +188,39 @@ describe.each([
     const dayAfter = sessions.find((session) => session.local === "2027-02-01 00:30");
     expect(lastMinute && membershipStatus(member, new Date(lastMinute.at))).toBe("Active until 31 Jan 2027");
     expect(dayAfter && membershipStatus(member, new Date(dayAfter.at))).toBe("Ended 31 Jan 2027");
+  });
+});
+
+describe.each([
+  {
+    zone: "Australia/Melbourne",
+    moments: [
+      { local: "2027-01-01 00:30", at: "2026-12-31T13:30:00.000Z", shown: "1 Jan 2027" },
+      { local: "2027-01-01 23:30", at: "2027-01-01T12:30:00.000Z", shown: "1 Jan 2027" },
+    ],
+  },
+  {
+    zone: "America/Los_Angeles",
+    moments: [
+      { local: "2027-01-01 00:30", at: "2027-01-01T08:30:00.000Z", shown: "1 Jan 2027" },
+      { local: "2027-01-01 23:30", at: "2027-01-02T07:30:00.000Z", shown: "1 Jan 2027" },
+    ],
+  },
+  {
+    zone: "UTC",
+    moments: [
+      { local: "2027-01-01 00:30", at: "2027-01-01T00:30:00.000Z", shown: "1 Jan 2027" },
+      { local: "2027-01-01 23:30", at: "2027-01-01T23:30:00.000Z", shown: "1 Jan 2027" },
+    ],
+  },
+])("a member who joins or buys a pack in a studio in $zone", ({ zone, moments }) => {
+  beforeEach(() => {
+    useStudioTimeZone(zone);
+  });
+
+  it.each(moments)("at $local local time is shown on the studio's date, $shown", ({ local, at, shown }) => {
+    expect(studioDate(new Date(at))).toBe(local.slice(0, 10));
+    expect(formatStudioDate(new Date(at))).toBe(shown);
   });
 });
 

@@ -113,6 +113,10 @@ export function formatDate(isoDate: string): string {
   );
 }
 
+export function formatStudioDate(at: Date): string {
+  return formatDate(studioDate(at));
+}
+
 export function membershipStatus(member: Member, at: Date): string {
   const { membership } = member;
   if (membership === null) return "No membership";

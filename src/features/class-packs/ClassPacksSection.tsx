@@ -1,4 +1,5 @@
-import { creditsLabel, formatSoldOn, remainingCredits, totalRemainingCredits } from "./model";
+import { formatStudioDate } from "@/features/members";
+import { creditsLabel, remainingCredits, totalRemainingCredits } from "./model";
 import { listClassPacks } from "./server/repository";
 import { SellClassPackForm } from "./ui/SellClassPackForm";
 
@@ -24,7 +25,7 @@ export async function ClassPacksSection({ memberId }: { readonly memberId: strin
           <tbody>
             {packs.map((pack) => (
               <tr key={pack.id} data-testid="class-pack-row">
-                <td>{formatSoldOn(pack.soldAt)}</td>
+                <td>{formatStudioDate(new Date(pack.soldAt))}</td>
                 <td data-testid="class-pack-remaining">{`${String(remainingCredits(pack))} of ${String(pack.credits)}`}</td>
               </tr>
             ))}

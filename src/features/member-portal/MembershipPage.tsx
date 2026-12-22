@@ -1,5 +1,5 @@
 import { listClassPacks, remainingCredits } from "@/features/class-packs";
-import { currentMembership, formatDate, studioDate } from "@/features/members";
+import { currentMembership, formatDate, formatStudioDate, studioDate } from "@/features/members";
 import { creditsLeftLabel, LAST_DAY_CONFIRMATION, planName, PORTAL_MEMBERSHIP_PATH, REMOVE_LAST_DAY } from "./model";
 import { requireMember } from "./server/signed-in-member";
 import { BuyClassPackForm } from "./ui/BuyClassPackForm";
@@ -58,7 +58,7 @@ export async function PortalMembershipPage() {
             {packs.map((pack) => (
               <li key={pack.id} data-testid="portal-class-pack">
                 <p data-testid="portal-class-pack-left">{creditsLeftLabel(remainingCredits(pack), pack)}</p>
-                <p>{`Bought ${formatDate(pack.soldAt.slice(0, 10))}`}</p>
+                <p>{`Bought ${formatStudioDate(new Date(pack.soldAt))}`}</p>
               </li>
             ))}
           </ul>

@@ -4,6 +4,15 @@ function expect(condition, message) {
 
 const CREDITS_ERROR = "Enter the number of credits as a whole number from 1 to 50";
 
+function studioToday() {
+  const date = new Date();
+  return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function formatDate(isoDate) {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${isoDate}T00:00:00.000Z`));
+}
+
 async function text(page, testId) {
   return (await page.getByTestId(testId).textContent())?.trim();
 }
@@ -69,6 +78,9 @@ export default {
     await rows.nth(2).waitFor();
     const remaining = await rows.locator('[data-testid="class-pack-remaining"]').allTextContents();
     expect(JSON.stringify(remaining) === JSON.stringify(["10 of 10", "1 of 1", "50 of 50"]), `pack rows show remaining ${JSON.stringify(remaining)}`);
+    const sold = await rows.locator("td:first-child").allTextContents();
+    const today = formatDate(studioToday());
+    expect(sold.length === 3 && sold.every((cell) => cell.trim() === today), `packs sold today show sold dates ${JSON.stringify(sold)}, expected ${today}`);
 
     const stored = evidence.readData("class-packs");
     evidence.note("stored class packs", stored);
