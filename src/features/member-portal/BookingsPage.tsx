@@ -1,4 +1,4 @@
-import { entitlementLabel, memberBookings, readBookings, readWaitlist, statusLabel } from "@/features/bookings";
+import { entitlementLabel, memberBookings, listBookings, listWaitlist, statusLabel } from "@/features/bookings";
 import { listClassTypes } from "@/features/class-types";
 import { formatStart, isCancelled, listSessions, sessionStartsAt } from "@/features/sessions";
 import { LATE_CONFIRMATION, PORTAL_BOOKINGS_PATH, waitlistPositionLabel } from "./model";
@@ -34,7 +34,7 @@ function SessionSummary({ session }: { readonly session: ListedSession }) {
 
 export async function PortalBookingsPage() {
   const member = await requireMember();
-  const [sessions, classTypes, bookings, waitlist] = await Promise.all([listSessions(), listClassTypes(), readBookings(), readWaitlist()]);
+  const [sessions, classTypes, bookings, waitlist] = await Promise.all([listSessions(), listClassTypes(), listBookings(), listWaitlist()]);
   const classTypeNames = new Map<string, string>(classTypes.map((classType) => [classType.id, classType.name]));
   const listed = sessions.map((session) => ({
     id: session.id,
