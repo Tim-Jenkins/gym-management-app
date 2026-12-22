@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { studioDate } from "@/features/members";
-import { demoClassTypes, demoMembers, demoSessionSoon, demoSessions, isEmptyGym } from "./model";
+import { demoClassTypes, demoLastDays, demoMembers, demoSessionSoon, demoSessions, isEmptyGym } from "./model";
 
 const now = new Date(2026, 11, 16, 9, 30);
 
@@ -60,5 +60,65 @@ describe("isEmptyGym", () => {
     expect(isEmptyGym({ members: 1, classTypes: 0, sessions: 0 })).toBe(false);
     expect(isEmptyGym({ members: 0, classTypes: 1, sessions: 0 })).toBe(false);
     expect(isEmptyGym({ members: 0, classTypes: 0, sessions: 1 })).toBe(false);
+  });
+});
+
+const processTimeZone = process.env["TZ"];
+
+afterEach(() => {
+  if (processTimeZone === undefined) delete process.env["TZ"];
+  else process.env["TZ"] = processTimeZone;
+});
+
+function calendarDaysFrom(date: string, days: number): string {
+  const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+const membershipStartsInDays: Record<string, number | null> = {
+  "Amara Okafor": -300,
+  "Ben Hartley": -45,
+  "Chloe Nguyen": -120,
+  "Dev Patel": -20,
+  "Elena Rossi": null,
+  "Finn O'Connor": -7,
+  "Grace Kim": -180,
+  "Hugo Almeida": 5,
+  "Isla MacLeod": null,
+  "Jonah Weiss": -60,
+  "Kemi Adeyemi": 10,
+  "Leo Fischer": -2,
+};
+
+describe.each([
+  { zone: "Australia/Melbourne", clocksChange: ["2026-10-04", "2027-04-04"] },
+  { zone: "America/Los_Angeles", clocksChange: ["2026-11-01", "2027-03-14"] },
+])("demo dates loaded in a studio in $zone around a daylight-saving change", ({ zone, clocksChange }) => {
+  beforeEach(() => {
+    process.env["TZ"] = zone;
+  });
+
+  const loads = clocksChange.flatMap((changeDay) =>
+    [-1, 0, 1].flatMap((dayOffset) => ["00:30", "23:30"].map((time) => ({ today: calendarDaysFrom(changeDay, dayOffset), time }))),
+  );
+
+  it.each(loads)("are whole calendar days from $today when loaded at $time", ({ today, time }) => {
+    const now = new Date(`${today}T${time}:00`);
+    expect(studioDate(now)).toBe(today);
+    const startsOn = Object.fromEntries(demoMembers(now).map((member) => [member.name, member.membership?.startsOn ?? null]));
+    expect(startsOn).toEqual(
+      Object.fromEntries(Object.entries(membershipStartsInDays).map(([name, days]) => [name, days === null ? null : calendarDaysFrom(today, days)])),
+    );
+    expect(demoLastDays(now)).toEqual([{ email: "ben.hartley@example.com", lastDay: calendarDaysFrom(today, 7) }]);
+  });
+});
+
+describe("Ben Hartley's last day in Melbourne", () => {
+  beforeEach(() => {
+    process.env["TZ"] = "Australia/Melbourne";
+  });
+
+  it("is a week after a load at 00:30 the day before the clocks go back, though that week is 169 hours long", () => {
+    expect(demoLastDays(new Date("2027-04-02T13:30:00.000Z"))).toEqual([{ email: "ben.hartley@example.com", lastDay: "2027-04-10" }]);
   });
 });
