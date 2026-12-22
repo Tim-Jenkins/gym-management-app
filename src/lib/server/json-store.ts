@@ -7,7 +7,7 @@ import { readEnv } from "./env";
 
 export type Collection<T> = { readonly name: string; readonly schema: z.ZodType<T> };
 
-export type Reader = {
+type Reader = {
   read<T>(collection: Collection<T>): Promise<T[]>;
 };
 

@@ -1,4 +1,4 @@
-import { memberPlace, readBookings, readWaitlist } from "@/features/bookings";
+import { memberPlace, listBookings, listWaitlist } from "@/features/bookings";
 import { listClassTypes } from "@/features/class-types";
 import { formatStart, isCancelled, listSessions, sessionStartsAt } from "@/features/sessions";
 import { availabilityLabel, isUpcoming, yourPlaceLabel } from "./model";
@@ -7,7 +7,7 @@ import { ScheduleChoiceForm } from "./ui/ScheduleChoiceForm";
 
 export async function PortalSchedulePage() {
   const member = await requireMember();
-  const [sessions, classTypes, bookings, waitlist] = await Promise.all([listSessions(), listClassTypes(), readBookings(), readWaitlist()]);
+  const [sessions, classTypes, bookings, waitlist] = await Promise.all([listSessions(), listClassTypes(), listBookings(), listWaitlist()]);
   const classTypeNames = new Map<string, string>(classTypes.map((classType) => [classType.id, classType.name]));
   const now = new Date();
   const upcoming = sessions

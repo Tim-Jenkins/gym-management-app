@@ -1,5 +1,5 @@
 import "server-only";
-import { collection, createStore, type Reader, type Writer } from "@/lib/server/json-store";
+import { collection, createStore, type Writer } from "@/lib/server/json-store";
 import {
   Member,
   MemberId,
@@ -20,16 +20,16 @@ const MEMBERS = collection("members", StoredMember);
 
 const store = createStore([MEMBERS]);
 
-async function readMembers(from: Reader = store): Promise<Member[]> {
-  return from.read(MEMBERS);
+function readMembers(writer: Writer): Promise<Member[]> {
+  return writer.read(MEMBERS);
 }
 
 export async function listMembers(): Promise<Member[]> {
-  return sortByNewest(await readMembers());
+  return sortByNewest(await store.read(MEMBERS));
 }
 
 export async function getMember(id: string): Promise<Member | undefined> {
-  return (await readMembers()).find((member) => member.id === id);
+  return (await store.read(MEMBERS)).find((member) => member.id === id);
 }
 
 export function addMember(

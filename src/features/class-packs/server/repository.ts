@@ -1,17 +1,17 @@
 import "server-only";
-import { collection, createStore, type Reader } from "@/lib/server/json-store";
+import { collection, createStore, type Writer } from "@/lib/server/json-store";
 import { ClassPack, ClassPackId, type NewClassPack, oldestFirst, refundCreditTo, spendOldestCredit, totalRemainingCredits } from "../model";
 
 const CLASS_PACKS = collection("class-packs", ClassPack);
 
 const store = createStore([CLASS_PACKS]);
 
-async function readPacks(from: Reader = store): Promise<ClassPack[]> {
-  return from.read(CLASS_PACKS);
+function readPacks(writer: Writer): Promise<ClassPack[]> {
+  return writer.read(CLASS_PACKS);
 }
 
 export async function listClassPacks(memberId: string): Promise<ClassPack[]> {
-  return oldestFirst((await readPacks()).filter((pack) => pack.memberId === memberId));
+  return oldestFirst((await store.read(CLASS_PACKS)).filter((pack) => pack.memberId === memberId));
 }
 
 export async function creditBalance(memberId: string): Promise<number> {
