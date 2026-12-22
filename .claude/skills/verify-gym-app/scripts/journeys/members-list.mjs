@@ -91,6 +91,8 @@ export default {
       JSON.stringify(packCells) === JSON.stringify({ membership: "No membership", startDate: "", status: "No membership" }),
       `a member with no membership shows ${JSON.stringify(packCells)}`,
     );
+    const joined = await rows.locator('[data-testid="member-joined"]').allTextContents();
+    expect(joined.length === 4 && joined.every((cell) => cell.trim() === today), `members added today show joined dates ${JSON.stringify(joined)}, expected ${today}`);
     const stored = evidence.readData("members");
     expect(stored.find((m) => m.email === "first@example.com")?.membership?.startsOn === today, "first member's start date was not stored as today");
     expect(stored.find((m) => m.email === "pack@example.com")?.membership === null, "member without a membership stored with one");

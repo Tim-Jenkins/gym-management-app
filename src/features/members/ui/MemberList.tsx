@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatDate, memberCountLabel, membershipStatus, type Member } from "../model";
+import { formatDate, memberCountLabel, membershipStatus, studioDate, type Member } from "../model";
 import { planLabel } from "./planLabel";
 
 export function MemberList({ members, now }: { readonly members: readonly Member[]; readonly now: Date }) {
@@ -34,7 +34,7 @@ export function MemberList({ members, now }: { readonly members: readonly Member
                 {member.membership === null ? "" : formatDate(member.membership.startsOn)}
               </td>
               <td data-testid="member-status">{membershipStatus(member, now)}</td>
-              <td>{member.joinedAt.slice(0, 10)}</td>
+              <td data-testid="member-joined">{studioDate(new Date(member.joinedAt))}</td>
             </tr>
           ))}
         </tbody>

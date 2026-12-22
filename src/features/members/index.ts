@@ -3,6 +3,7 @@ export { MembersPage } from "./MembersPage";
 export {
   currentMembership,
   formatDate,
+  formatStudioDate,
   hasActiveMembership,
   MemberId,
   type MembershipChangeRefusal,

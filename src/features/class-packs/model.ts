@@ -84,7 +84,3 @@ export function refundCreditTo(
 export function creditsLabel(count: number): string {
   return count === 1 ? "1 credit" : `${String(count)} credits`;
 }
-
-export function formatSoldOn(soldAt: string): string {
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(soldAt));
-}

@@ -40,6 +40,8 @@ export default {
     expect((await text(page, "member-start-date")) === formatDate(startsOn), "member page shows the wrong start date");
     const status = await text(page, "member-status");
     expect(status === `Starts ${formatDate(startsOn)}`, `a membership starting in 10 days shows status ${JSON.stringify(status)}`);
+    const joined = await text(page, "member-joined");
+    expect(joined === formatDate(isoDateInDays(0)), `a member added today shows joined ${JSON.stringify(joined)}`);
     await evidence.step("future-membership");
 
     await page.getByRole("link", { name: "All members" }).click();
