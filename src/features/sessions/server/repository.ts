@@ -1,6 +1,6 @@
 import "server-only";
 import type { ClassType } from "@/features/class-types";
-import { collection, createStore, type Reader, type Writer } from "@/lib/server/json-store";
+import { collection, createStore, type Writer } from "@/lib/server/json-store";
 import { cancelSessionAt, type EditContext, type EditSessionResult, editSession, type NewSession, Session, type SessionChangesInput, SessionId, sortByStart } from "../model";
 
 const SESSIONS = collection("sessions", Session);
@@ -11,9 +11,12 @@ export async function listSessions(): Promise<Session[]> {
   return sortByStart(await store.read(SESSIONS));
 }
 
-export async function findSession(id: SessionId, from: Reader = store): Promise<Session | undefined> {
-  const sessions = await from.read(SESSIONS);
-  return sessions.find((session) => session.id === id);
+export async function findSession(id: SessionId): Promise<Session | undefined> {
+  return (await store.read(SESSIONS)).find((session) => session.id === id);
+}
+
+async function readSession(writer: Writer, id: SessionId): Promise<Session | undefined> {
+  return (await writer.read(SESSIONS)).find((session) => session.id === id);
 }
 
 export function addSession(input: NewSession, classType: ClassType): Promise<Session> {
@@ -47,7 +50,7 @@ export function saveSessionChanges(
   context: EditContext,
 ): Promise<Exclude<EditSessionResult, { readonly status: "idle" }>> {
   return store.change(async (writer) => {
-    const session = await findSession(id, writer);
+    const session = await readSession(writer, id);
     if (session === undefined) return { status: "missing" };
     const edited = editSession(session, input, context);
     if (!edited.ok) return { status: "invalid", fieldErrors: edited.fieldErrors };
@@ -61,7 +64,7 @@ export function cancelSession(
   now: Date,
 ): Promise<{ readonly ok: true; readonly session: Session } | { readonly ok: false; readonly reason: "missing" | "already-cancelled" | "started" }> {
   return store.change(async (writer) => {
-    const session = await findSession(id, writer);
+    const session = await readSession(writer, id);
     if (session === undefined) return { ok: false, reason: "missing" };
     const cancelled = cancelSessionAt(session, now);
     if (!cancelled.ok) return cancelled;

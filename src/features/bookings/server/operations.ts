@@ -38,7 +38,7 @@ import {
   withdraw,
 } from "../model";
 import type { Writer } from "@/lib/server/json-store";
-import { changeBookings, readBookings, readWaitlist, writeBookings, writeWaitlist } from "./repository";
+import { changeBookings, listBookings, readBookings, readWaitlist, writeBookings, writeWaitlist } from "./repository";
 
 function sessionFacts(session: Session) {
   return { id: session.id, startsAt: sessionStartsAt(session), capacity: session.capacity, cancelled: isCancelled(session) };
@@ -360,7 +360,7 @@ export async function previewMembershipLastDay(
   if (member === undefined) return { ok: false, reason: "missing-member" };
   const allowed = setLastDay(member, lastDay, studioDate(now));
   if (!allowed.ok) return allowed;
-  const bookings = await readBookings();
+  const bookings = await listBookings();
   return { ok: true, cancels: endedByLastDay(bookings, await memberSessions(bookings, memberId), memberId, lastDay).length };
 }
 
@@ -371,7 +371,7 @@ async function memberSessions(bookings: readonly Booking[], memberId: string): P
 }
 
 export async function membershipBookingDates(memberId: string): Promise<string[]> {
-  const bookings = (await readBookings()).filter((booking) => booking.memberId === memberId && isBooked(booking) && booking.entitlement.kind === "membership");
+  const bookings = (await listBookings()).filter((booking) => booking.memberId === memberId && isBooked(booking) && booking.entitlement.kind === "membership");
   const sessions = await memberSessions(bookings, memberId);
   return bookings.flatMap((booking) => {
     const session = sessions.get(booking.sessionId);

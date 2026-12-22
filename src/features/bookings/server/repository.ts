@@ -1,5 +1,5 @@
 import "server-only";
-import { collection, createStore, type Reader, type Writer } from "@/lib/server/json-store";
+import { collection, createStore, type Writer } from "@/lib/server/json-store";
 import { Booking, WaitlistEntry } from "../model";
 
 const BOOKINGS = collection("bookings", Booking);
@@ -11,8 +11,12 @@ export function changeBookings<R>(apply: (writer: Writer) => Promise<R>): Promis
   return store.change(apply);
 }
 
-export async function readBookings(from: Reader = store): Promise<Booking[]> {
-  return from.read(BOOKINGS);
+export function readBookings(writer: Writer): Promise<Booking[]> {
+  return writer.read(BOOKINGS);
+}
+
+export function listBookings(): Promise<Booking[]> {
+  return store.read(BOOKINGS);
 }
 
 export async function writeBookings(writer: Writer, bookings: readonly Booking[]): Promise<void> {
@@ -28,11 +32,15 @@ export function storeSeedBookings(seeds: { readonly bookings: readonly Booking[]
 }
 
 export async function listSessionBookings(sessionId: string): Promise<Booking[]> {
-  return (await readBookings()).filter((booking) => booking.sessionId === sessionId);
+  return (await listBookings()).filter((booking) => booking.sessionId === sessionId);
 }
 
-export async function readWaitlist(from: Reader = store): Promise<WaitlistEntry[]> {
-  return from.read(WAITLIST);
+export function readWaitlist(writer: Writer): Promise<WaitlistEntry[]> {
+  return writer.read(WAITLIST);
+}
+
+export function listWaitlist(): Promise<WaitlistEntry[]> {
+  return store.read(WAITLIST);
 }
 
 export async function writeWaitlist(writer: Writer, waitlist: readonly WaitlistEntry[]): Promise<void> {
@@ -40,5 +48,5 @@ export async function writeWaitlist(writer: Writer, waitlist: readonly WaitlistE
 }
 
 export async function listSessionWaitlist(sessionId: string): Promise<WaitlistEntry[]> {
-  return (await readWaitlist()).filter((entry) => entry.sessionId === sessionId);
+  return (await listWaitlist()).filter((entry) => entry.sessionId === sessionId);
 }

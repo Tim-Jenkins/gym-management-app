@@ -16,7 +16,7 @@ import {
   membershipBookingDates,
   previewMembershipLastDay,
 } from "./operations";
-import { readBookings, readWaitlist } from "./repository";
+import { listBookings, listWaitlist } from "./repository";
 
 let dataDir = "";
 const previousDataDir = process.env["DATA_DIR"];
@@ -62,7 +62,7 @@ async function book(sessionId: Session["id"], who: Member) {
 }
 
 async function statusOf(bookingId: string) {
-  return (await readBookings()).find((booking) => booking.id === bookingId)?.status;
+  return (await listBookings()).find((booking) => booking.id === bookingId)?.status;
 }
 
 describe("ending a membership", () => {
@@ -94,9 +94,9 @@ describe("ending a membership", () => {
     const result = await changeMembershipLastDay(mia.id, LAST_DAY, NOW);
 
     expect(result.ok && result.promotedMemberIds).toEqual([pam.id]);
-    const booked = (await readBookings()).filter((booking) => booking.sessionId === full.id && booking.status === "booked");
+    const booked = (await listBookings()).filter((booking) => booking.sessionId === full.id && booking.status === "booked");
     expect(booked.map((booking) => booking.memberId)).toEqual([pam.id]);
-    expect((await readWaitlist()).map((entry) => entry.status)).toEqual(["promoted"]);
+    expect((await listWaitlist()).map((entry) => entry.status)).toEqual(["promoted"]);
   });
 
   it("cancels more when moved earlier, and restores nothing when moved later or removed", async () => {
@@ -198,7 +198,7 @@ describe("a booking made at the same moment as the end", () => {
     const [first, second] = endFirst ? [end(), booking()] : [booking(), end()];
     await Promise.all([first, second]);
 
-    const held = (await readBookings()).filter((candidate) => candidate.sessionId === later.id && candidate.status === "booked");
+    const held = (await listBookings()).filter((candidate) => candidate.sessionId === later.id && candidate.status === "booked");
     expect(held).toEqual([]);
   });
 
@@ -209,7 +209,7 @@ describe("a booking made at the same moment as the end", () => {
       const ending = changeMembershipLastDay(mia.id, LAST_DAY, NOW);
       for (let tick = 0; tick < ticks; tick += 1) await new Promise((resolve) => setImmediate(resolve));
       await Promise.all([ending, bookMember(later.id, mia, NOW)]);
-      const held = (await readBookings()).filter((candidate) => candidate.sessionId === later.id && candidate.status === "booked");
+      const held = (await listBookings()).filter((candidate) => candidate.sessionId === later.id && candidate.status === "booked");
       expect(held, `booking started ${String(ticks)} ticks after the end`).toEqual([]);
       await changeMembershipLastDay(mia.id, null, NOW);
     }
@@ -283,12 +283,12 @@ describe("a member acting on their own bookings", () => {
     const full = await session("2030-03-10T18:00:00.000Z", 1);
     await book(full.id, mia);
     expect((await joinWaitlist(full.id, pam, NOW)).ok).toBe(true);
-    const [place] = await readWaitlist();
+    const [place] = await listWaitlist();
     if (place === undefined) throw new Error("Pam is not on the waitlist");
 
     expect(await leaveOwnWaitlistEntry(place.id, mia.id, NOW)).toEqual({ ok: false, reason: "not-yours" });
-    expect((await readWaitlist()).map((entry) => entry.status)).toEqual(["waiting"]);
+    expect((await listWaitlist()).map((entry) => entry.status)).toEqual(["waiting"]);
     expect((await leaveOwnWaitlistEntry(place.id, pam.id, NOW)).ok).toBe(true);
-    expect((await readWaitlist()).map((entry) => entry.status)).toEqual(["left"]);
+    expect((await listWaitlist()).map((entry) => entry.status)).toEqual(["left"]);
   });
 });
