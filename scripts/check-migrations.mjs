@@ -32,7 +32,7 @@ export function splitStatements(sql) {
   while (i < sql.length) {
     const rest = sql.slice(i);
     if (rest.startsWith("--")) {
-      const end = rest.indexOf("\n");
+      const end = rest.search(/[\r\n]/);
       i += end === -1 ? rest.length : end;
       continue;
     }
@@ -56,7 +56,7 @@ export function splitStatements(sql) {
       i += j;
       continue;
     }
-    const dollar = NAME_CHARACTER.test(sql[i - 1] ?? "") ? null : /^\$([A-Za-z_]\w*)?\$/.exec(rest);
+    const dollar = NAME_CHARACTER.test(sql[i - 1] ?? "") ? null : /^\$([A-Za-z_\u0080-\uFFFF][\w\u0080-\uFFFF]*)?\$/.exec(rest);
     if (dollar) {
       const close = rest.indexOf(dollar[0], dollar[0].length);
       if (close === -1) unterminated = true;
