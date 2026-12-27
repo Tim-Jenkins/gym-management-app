@@ -42,21 +42,6 @@ export const Member = z.object({
 });
 export type Member = z.infer<typeof Member>;
 
-const MemberStoredBeforeStartDates = z
-  .object({
-    id: MemberId,
-    name: z.string(),
-    email: z.string(),
-    joinedAt: z.iso.datetime(),
-    plan: MembershipPlan,
-  })
-  .transform(({ plan, ...member }): Member => ({
-    ...member,
-    membership: { plan, startsOn: studioDate(new Date(member.joinedAt)), lastDay: null },
-  }));
-
-export const StoredMember = z.union([Member, MemberStoredBeforeStartDates]);
-
 export type AddMemberResult =
   | { readonly status: "idle" }
   | { readonly status: "added"; readonly member: Member }

@@ -18,5 +18,5 @@ Journey `class-types`: checks the empty state, adds Spin, submits three rounds o
 ## Gotchas
 - The form has `noValidate` and the number fields are plain text inputs with `inputMode="numeric"`, so the browser doesn't block bad input and server validation is what gets tested.
 - Relies on `run` giving each journey an empty gym; with `drive` on an instance that already has class types it fails at the empty-state step.
-- Other features read class types through `src/features/class-types/index.ts` (`listClassTypes`, `findClassType`), not the data file.
+- Other features read class types through `src/features/class-types/index.ts` (`listClassTypes`, `findClassType`), not the database.
 - Class types added at the same moment must all be stored: `addClassType` runs one change at a time (`createChangeQueue`). `src/features/class-types/server/repository.test.ts` covers concurrent adds in-process.

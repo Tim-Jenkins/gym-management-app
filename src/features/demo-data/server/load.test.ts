@@ -1,27 +1,13 @@
 import "server-only";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setUpTestDatabase } from "@/lib/server/test-database";
+import { describe, expect, it } from "vitest";
 import { creditBalance } from "@/features/class-packs";
 import { listClassTypes } from "@/features/class-types";
 import { addMember, listMembers } from "@/features/members";
 import { listSessions } from "@/features/sessions";
 import { loadDemoDataIntoEmptyGym } from "./load";
 
-let dataDir = "";
-const previousDataDir = process.env["DATA_DIR"];
-
-beforeEach(async () => {
-  dataDir = await mkdtemp(path.join(tmpdir(), "demo-data-load-"));
-  process.env["DATA_DIR"] = dataDir;
-});
-
-afterEach(async () => {
-  if (previousDataDir === undefined) delete process.env["DATA_DIR"];
-  else process.env["DATA_DIR"] = previousDataDir;
-  await rm(dataDir, { recursive: true, force: true });
-});
+setUpTestDatabase();
 
 describe("loadDemoDataIntoEmptyGym", () => {
   it("fills an empty gym with 12 members, 5 class types and 37 sessions, class packs and a membership with a last day", async () => {

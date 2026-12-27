@@ -1,21 +1,20 @@
 import "server-only";
-import path from "node:path";
 import { z } from "zod";
 
 const EnvSchema = z.object({
-  DATA_DIR: z.string().min(1).default(".data"),
+  DATABASE_URL: z.string("Set DATABASE_URL to a Postgres connection string. `npm run dev` starts a local database and sets it for you.").min(1),
   BUILD_ID: z.string().min(1).default("dev"),
 });
 
 export type Env = {
-  readonly dataDir: string;
+  readonly databaseUrl: string;
   readonly buildId: string;
 };
 
 export function readEnv(): Env {
   const parsed = EnvSchema.parse({
-    DATA_DIR: process.env["DATA_DIR"],
+    DATABASE_URL: process.env["DATABASE_URL"],
     BUILD_ID: process.env["BUILD_ID"],
   });
-  return { dataDir: path.resolve(parsed.DATA_DIR), buildId: parsed.BUILD_ID };
+  return { databaseUrl: parsed.DATABASE_URL, buildId: parsed.BUILD_ID };
 }

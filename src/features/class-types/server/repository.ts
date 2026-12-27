@@ -1,8 +1,12 @@
 import "server-only";
-import { collection, createStore } from "@/lib/server/json-store";
+import { classTypes } from "@/lib/server/schema";
+import { collection, createStore } from "@/lib/server/store";
 import { ClassType, ClassTypeId, findByName, type NewClassType, sortByName } from "../model";
 
-const CLASS_TYPES = collection("class-types", ClassType);
+const CLASS_TYPES = collection(classTypes, ClassType, {
+  toRow: (classType: ClassType) => ({ ...classType, createdAt: new Date(classType.createdAt) }),
+  fromRow: (row) => ({ ...row, createdAt: row.createdAt.toISOString() }),
+});
 
 const store = createStore([CLASS_TYPES]);
 

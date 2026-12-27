@@ -1,7 +1,5 @@
 import "server-only";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { setUpTestDatabase } from "@/lib/server/test-database";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addClassType } from "@/features/class-types";
 import { addMember, getMember, type Member } from "@/features/members";
@@ -18,26 +16,20 @@ import {
 } from "./operations";
 import { listBookings, listWaitlist } from "./repository";
 
-let dataDir = "";
-const previousDataDir = process.env["DATA_DIR"];
+setUpTestDatabase();
 const processTimeZone = process.env["TZ"];
 
 function useStudioTimeZone(zone: string) {
   process.env["TZ"] = zone;
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   useStudioTimeZone("UTC");
-  dataDir = await mkdtemp(path.join(tmpdir(), "bookings-operations-"));
-  process.env["DATA_DIR"] = dataDir;
 });
 
-afterEach(async () => {
-  if (previousDataDir === undefined) delete process.env["DATA_DIR"];
-  else process.env["DATA_DIR"] = previousDataDir;
+afterEach(() => {
   if (processTimeZone === undefined) delete process.env["TZ"];
   else process.env["TZ"] = processTimeZone;
-  await rm(dataDir, { recursive: true, force: true });
 });
 
 const NOW = new Date("2030-03-01T20:00:00.000Z");

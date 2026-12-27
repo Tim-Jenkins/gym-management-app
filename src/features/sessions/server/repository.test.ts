@@ -1,38 +1,23 @@
 import "server-only";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type ClassType, ClassTypeId } from "@/features/class-types";
+import { setUpTestDatabase } from "@/lib/server/test-database";
+import { describe, expect, it } from "vitest";
+import { addClassType, type ClassType } from "@/features/class-types";
 import { addSession, cancelSession, listSessions, saveSessionChanges } from "./repository";
 
-const spin: ClassType = {
-  id: ClassTypeId.parse("6f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f"),
-  name: "Spin",
-  defaultDurationMinutes: 45,
-  defaultCapacity: 20,
-  createdAt: "2026-12-01T00:00:00.000Z",
-};
 const NOW = new Date();
 const NEXT_WEEK = new Date(NOW.getTime() + 7 * 86_400_000);
 const NO_BOOKINGS = { now: NOW, bookedCount: 0, hasAnyBooking: false };
 
-let dataDir = "";
-const previousDataDir = process.env["DATA_DIR"];
+setUpTestDatabase();
 
-beforeEach(async () => {
-  dataDir = await mkdtemp(path.join(tmpdir(), "sessions-repository-"));
-  process.env["DATA_DIR"] = dataDir;
-});
+async function spin(): Promise<ClassType> {
+  const added = await addClassType({ name: "Spin", defaultDurationMinutes: 45, defaultCapacity: 20 });
+  return added.ok ? added.classType : added.existing;
+}
 
-afterEach(async () => {
-  if (previousDataDir === undefined) delete process.env["DATA_DIR"];
-  else process.env["DATA_DIR"] = previousDataDir;
-  await rm(dataDir, { recursive: true, force: true });
-});
-
-function schedule(coach: string) {
-  return addSession({ classTypeId: spin.id, startsAt: NEXT_WEEK, coach, capacity: 10 }, spin);
+async function schedule(coach: string) {
+  const classType = await spin();
+  return addSession({ classTypeId: classType.id, startsAt: NEXT_WEEK, coach, capacity: 10 }, classType);
 }
 
 describe("sessions changed at the same moment", () => {

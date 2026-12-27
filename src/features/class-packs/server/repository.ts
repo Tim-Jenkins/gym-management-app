@@ -1,8 +1,12 @@
 import "server-only";
-import { collection, createStore, type Writer } from "@/lib/server/json-store";
+import { classPacks } from "@/lib/server/schema";
+import { collection, createStore, type Writer } from "@/lib/server/store";
 import { ClassPack, ClassPackId, type NewClassPack, oldestFirst, refundCreditTo, spendOldestCredit, totalRemainingCredits } from "../model";
 
-const CLASS_PACKS = collection("class-packs", ClassPack);
+const CLASS_PACKS = collection(classPacks, ClassPack, {
+  toRow: (pack: ClassPack) => ({ ...pack, soldAt: new Date(pack.soldAt) }),
+  fromRow: (row) => ({ ...row, soldAt: row.soldAt.toISOString() }),
+});
 
 const store = createStore([CLASS_PACKS]);
 
