@@ -1,27 +1,10 @@
+import { daysFromNow, expectServerInStudioTimeZone, studioDate, wallClock } from "./lib/studio-clock.mjs";
+
 function expect(condition, message) {
   if (!condition) throw new Error(message);
 }
 
 const PHONE = { width: 390, height: 844 };
-
-function pad(value) {
-  return String(value).padStart(2, "0");
-}
-
-function wallClock(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function daysFromNow(days, hours, minutes) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  date.setHours(hours, minutes, 0, 0);
-  return date;
-}
-
-function studioDate(date) {
-  return wallClock(date).slice(0, 10);
-}
 
 function formatDate(isoDate) {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${isoDate}T00:00:00.000Z`));
@@ -194,6 +177,7 @@ export default {
     "Member portal 'Membership' at phone size: shows the member's plan, start date and last day, and each class pack's credits left. The member switches plan, ends the membership (the server previews 'This cancels N bookings after <date>' and changes nothing until they confirm; the confirmed result gives the real count), moves the last day earlier (cancelling more and promoting the waitlist, as staff see) or later, removes it, starts a membership, and buys a class pack of 1 to 50 credits, all with the staff rules and only for the signed-in member.",
   covers: ["src/features/member-portal/", "src/app/(member-portal)/", "src/features/bookings/", "src/features/members/", "src/features/class-packs/"],
   async run({ page, baseUrl, evidence }) {
+    await expectServerInStudioTimeZone(baseUrl);
     const today = studioDate(new Date());
     const yesterday = studioDate(daysFromNow(-1, 12, 0));
     const inTwoDays = studioDate(daysFromNow(2, 12, 0));

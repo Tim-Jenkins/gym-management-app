@@ -20,7 +20,7 @@ Journey `sessions`: checks the no-class-types state, adds Spin and Yoga through 
 
 ## Gotchas
 - The journey waits up to ~85 seconds in real time for the "soon" session to start: the verify harness has no clock control or data seeding, and journeys must use the real user path, so a session that has really started is the only honest way to prove the after-start rule. The boundary itself is pinned in `model.test.ts` with an injected "now".
-- Start times are wall-clock times read in the server's time zone (the studio's), and shown formatted on the server. The journey builds them in its own local time, which matches because harness and server run on one machine.
+- Start times are wall-clock times in the studio's time zone (`STUDIO_TIME_ZONE`), whatever the server's `TZ`, and shown formatted on the server in that zone. The journey builds them with `journeys/lib/studio-clock.mjs` in the same zone.
 - The duration is copied from the class type when the session is scheduled, so a session's end never depends on later class-type changes.
 - Editing rules live in `editRules` in `src/features/sessions/model.ts`. `EditContext` carries plain facts: `now`, `bookedCount` and `hasAnyBooking`, so sessions never imports bookings. The edit form's server action is passed in as `saveChanges`: the route passes bookings' `submitSessionChanges`, which counts bookings and calls `saveSessionChanges` inside the bookings change queue, so a booking can't slip in between the count and the save. Waitlist promotion on a capacity rise arrives with #12.
 - Sessions stored before cancelling existed have no `cancelledAt`; the schema reads them as not cancelled. Editing a cancelled session is still allowed (coach, start, capacity) under the same rules.

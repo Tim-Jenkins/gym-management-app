@@ -1,24 +1,7 @@
+import { daysFromNow, expectServerInStudioTimeZone, studioDate, wallClock } from "./lib/studio-clock.mjs";
+
 function expect(condition, message) {
   if (!condition) throw new Error(message);
-}
-
-function pad(value) {
-  return String(value).padStart(2, "0");
-}
-
-function wallClock(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function daysFromNow(days, hours, minutes) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  date.setHours(hours, minutes, 0, 0);
-  return date;
-}
-
-function studioDate(date) {
-  return wallClock(date).slice(0, 10);
 }
 
 function formatDate(isoDate) {
@@ -140,6 +123,7 @@ export default {
     "Membership changes on a member's page: start (only with no current membership, today or later), switch plan (start date and last day kept), end with a last day today or later that cancels (never late-cancels) every membership booking on a later session and promotes the waitlist, with a preview count first; credit bookings stay; the ended membership can't pay after the last day; moving the last day earlier cancels more, moving it later or removing it restores nothing; start date and last day are the studio's local dates, so sessions at 00:30 and 23:30 local fall on the right side of them.",
   covers: ["src/features/members/", "src/features/bookings/", "src/app/(staff-portal)/members/[id]/"],
   async run({ page, baseUrl, evidence }) {
+    await expectServerInStudioTimeZone(baseUrl);
     const today = studioDate(new Date());
     const yesterday = studioDate(daysFromNow(-1, 12, 0));
     await addClassType(page, baseUrl);

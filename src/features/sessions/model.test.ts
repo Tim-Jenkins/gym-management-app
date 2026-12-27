@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { cancelSessionAt, editSession, formatEnd, hasStarted, isCancelled, parseNewSession, parseWallClock, Session, sessionEndsAt, sortByStart, toWallClock } from "./model";
+import { studioInTimeZone } from "@/lib/studio-time-zone-for-tests";
+
+studioInTimeZone("UTC");
 
 const CLASS_TYPE_ID = "6f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
 const CAPACITY_ERROR = "Enter the capacity as a whole number of places above zero";
-const START = new Date(2026, 11, 20, 18, 0);
-const BEFORE_START = new Date(2026, 11, 20, 17, 59, 59, 999);
+const START = new Date(Date.UTC(2026, 11, 20, 18, 0));
+const BEFORE_START = new Date(Date.UTC(2026, 11, 20, 17, 59, 59, 999));
 const NO_BOOKINGS = { bookedCount: 0, hasAnyBooking: false };
 
 function session(overrides: Partial<Record<keyof Session, unknown>> = {}): Session {
@@ -32,7 +35,7 @@ describe("wall-clock times from the form", () => {
 });
 
 describe("parseNewSession", () => {
-  const now = new Date(2026, 11, 15, 12, 0);
+  const now = new Date(Date.UTC(2026, 11, 15, 12, 0));
 
   it("trims the coach and reads the start and capacity from form text", () => {
     expect(parseNewSession({ classTypeId: CLASS_TYPE_ID, startsAt: "2026-12-20T18:00", coach: " Ana ", capacity: "12" }, now)).toEqual({
@@ -70,7 +73,7 @@ describe("parseNewSession", () => {
 
 describe("a session's times", () => {
   it("ends its duration after it starts", () => {
-    expect(sessionEndsAt(session()).getTime()).toBe(new Date(2026, 11, 20, 18, 45).getTime());
+    expect(sessionEndsAt(session()).getTime()).toBe(new Date(Date.UTC(2026, 11, 20, 18, 45)).getTime());
   });
 
   it("has started from its start time onwards", () => {
@@ -80,12 +83,12 @@ describe("a session's times", () => {
 
   it("shows only the end time when it ends on the day it starts", () => {
     expect(formatEnd(START, sessionEndsAt(session()))).toBe("18:45");
-    expect(formatEnd(new Date(2026, 11, 20, 23, 30), new Date(2026, 11, 21, 0, 15))).toContain("21 Dec 2026");
+    expect(formatEnd(new Date(Date.UTC(2026, 11, 20, 23, 30)), new Date(Date.UTC(2026, 11, 21, 0, 15)))).toContain("21 Dec 2026");
   });
 
   it("are listed earliest first", () => {
-    const later = session({ id: "8f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f", coach: "Later", startsAt: new Date(2026, 11, 21, 9, 0).toISOString() });
-    const earlier = session({ id: "9f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f", coach: "Earlier", startsAt: new Date(2026, 11, 19, 9, 0).toISOString() });
+    const later = session({ id: "8f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f", coach: "Later", startsAt: new Date(Date.UTC(2026, 11, 21, 9, 0)).toISOString() });
+    const earlier = session({ id: "9f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f", coach: "Earlier", startsAt: new Date(Date.UTC(2026, 11, 19, 9, 0)).toISOString() });
     expect(sortByStart([later, session(), earlier]).map((s) => s.coach)).toEqual(["Earlier", "Ana", "Later"]);
   });
 });
@@ -97,7 +100,7 @@ describe("editSession before the session starts", () => {
     const result = editSession(session(), { coach: " Ben ", startsAt: "2026-12-21T09:00", capacity: "25" }, context);
     expect(result).toEqual({
       ok: true,
-      session: session({ coach: "Ben", startsAt: new Date(2026, 11, 21, 9, 0).toISOString(), capacity: 25 }),
+      session: session({ coach: "Ben", startsAt: new Date(Date.UTC(2026, 11, 21, 9, 0)).toISOString(), capacity: 25 }),
     });
   });
 
@@ -141,7 +144,7 @@ describe("editSession once the session has started", () => {
   });
 
   it("applies from the start time even after the session has ended", () => {
-    const afterEnd = { now: new Date(2026, 11, 21, 9, 0), ...NO_BOOKINGS };
+    const afterEnd = { now: new Date(Date.UTC(2026, 11, 21, 9, 0)), ...NO_BOOKINGS };
     expect(editSession(session(), { coach: "Ben", capacity: "21" }, afterEnd)).toEqual({
       ok: false,
       fieldErrors: { capacity: "The session has started, so its capacity can't change" },
