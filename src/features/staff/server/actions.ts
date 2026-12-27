@@ -45,7 +45,6 @@ export async function setUpStaffPassword(token: string, _previous: SetupPassword
   if (!password.success) return { status: "invalid", message: password.error.issues[0]?.message ?? "Choose a password" };
   const result = await setPasswordWithSetupLink(token, password.data, new Date());
   if (!result.ok) return { status: "unusable", message: SETUP_LINK_UNUSABLE_MESSAGE };
-  revalidatePath(STAFF_ACCOUNTS_PATH);
   return { status: "done" };
 }
 

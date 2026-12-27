@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { PASSWORD, signUp } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
+
+const MEMBER_SESSION_COOKIE = "better-auth.session_token";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -24,14 +27,15 @@ async function expectPhoneLayout(page, where) {
 }
 
 async function sessionCookie(page) {
-  return (await page.context().cookies()).find((cookie) => cookie.name.endsWith("session_token"));
+  return (await page.context().cookies()).find((cookie) => cookie.name === MEMBER_SESSION_COOKIE);
 }
 
 export default {
   description:
     "Member portal shell at phone size: two doors on /, sign in with email and password, signed-in home, sign out, web app manifest. Nothing lets someone act as a member without signing in as them: the old pick-your-name list is gone, the old member-id cookie and a member id in the URL are ignored (signed out or signed in as someone else), and a forged session cookie counts as signed out.",
   covers: ["src/features/member-portal/", "src/app/(member-portal)/", "src/app/icon.svg", "src/lib/server/auth.ts"],
-  async run({ page, baseUrl, evidence }) {
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     await page.setViewportSize(PHONE);
 
     await page.goto(`${baseUrl}/portal/home`);

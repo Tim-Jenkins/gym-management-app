@@ -225,7 +225,7 @@ async function drive(name, runId) {
   let status = "PASS";
   let error;
   try {
-    await journey.run({ page, baseUrl: instance.url, evidence });
+    await journey.run({ page, baseUrl: instance.url, databaseUrl: instance.databaseUrl, evidence });
     if (consoleErrors.length > 0) throw new Error(`browser console errors: ${consoleErrors.join(" | ")}`);
   } catch (caught) {
     status = "FAIL";

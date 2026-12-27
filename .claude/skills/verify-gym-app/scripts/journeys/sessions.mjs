@@ -1,4 +1,5 @@
 import { clockTime, daysFromNow, expectServerInStudioTimeZone, studioDate, wallClock } from "./lib/studio-clock.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -51,8 +52,9 @@ function storedByCoach(evidence, coach) {
 export default {
   description:
     "Sessions: schedule from a class type with capacity pre-filled, refuse past starts and capacity below 1, list by start with end time, edit coach/start/capacity before the start and only the coach after it.",
-  covers: ["src/features/sessions/", "src/app/(staff-portal)/sessions/"],
-  async run({ page, baseUrl, evidence }) {
+  covers: ["src/features/sessions/", "src/app/(staff-portal)/(signed-in)/sessions/"],
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     await expectServerInStudioTimeZone(baseUrl);
     await page.goto(`${baseUrl}/sessions`);
     await page.getByRole("heading", { level: 1, name: "Sessions" }).waitFor();

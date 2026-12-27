@@ -1,5 +1,6 @@
 import { daysFromNow, studioDate, wallClock } from "./lib/studio-clock.mjs";
 import { addMember, signInAs } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -170,7 +171,8 @@ export default {
   description:
     "Member portal 'My bookings' at phone size: upcoming bookings, waitlist places with position, and past and cancelled bookings with their status. Cancelling a booking uses the staff cutoff: before it a credit comes back; after it the member is warned ('You'll lose 1 credit', or a late cancellation on a membership) and must confirm. Leaving a waitlist removes the place. A tampered booking or waitlist id belonging to another member is refused. Cancelling in the portal promotes the next member on the waitlist, as staff see.",
   covers: ["src/features/member-portal/", "src/app/(member-portal)/", "src/features/bookings/"],
-  async run({ page, baseUrl, evidence }) {
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     const today = studioDate(new Date());
     await addClassType(page, baseUrl);
     const ada = await addMember(page, baseUrl, evidence, { name: "Ada Lovelace", email: "ada@example.com", membershipStartsOn: today });

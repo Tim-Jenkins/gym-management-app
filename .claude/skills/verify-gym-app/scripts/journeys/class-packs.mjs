@@ -1,5 +1,6 @@
 import { studioToday } from "./lib/studio-clock.mjs";
 import { signUp } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -29,8 +30,9 @@ async function expectAlert(form, message) {
 
 export default {
   description: "From a member's page staff sell class packs of 1-50 credits; bad sizes are refused; the page shows the total balance and each pack's remaining credits.",
-  covers: ["src/features/class-packs/", "src/app/(staff-portal)/members/[id]/"],
-  async run({ page, baseUrl, evidence }) {
+  covers: ["src/features/class-packs/", "src/app/(staff-portal)/(signed-in)/members/[id]/"],
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     await signUp(page, baseUrl, evidence, { name: "Mary Jackson", email: "mary@example.com" });
     await page.goto(`${baseUrl}/members`);
     await page.getByRole("table", { name: "Members" }).getByRole("link", { name: "Mary Jackson" }).click();

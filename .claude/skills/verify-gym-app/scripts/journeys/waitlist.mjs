@@ -1,5 +1,6 @@
 import { daysFromNow, studioDate, wallClock } from "./lib/studio-clock.mjs";
 import { addMember } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -169,8 +170,9 @@ async function removeAndWait(page, memberName, expected) {
 export default {
   description:
     "Waitlist: join only a full session (not when booked or already waiting, no credit used), shown in join order with positions; cancelling a booking promotes the first member on their entitlement at that moment, skipping (and removing) anyone without one; raising capacity promotes one member per new spot; a member promoted inside the cutoff who cancels is Late-cancelled; once started a stale cancel is refused and no one is promoted; cancelling a session clears the waitlist; staff can remove a waiting member (positions close up, nothing refunded, promotion skips them) but not one already promoted or cleared.",
-  covers: ["src/features/bookings/", "src/app/(staff-portal)/sessions/[id]/"],
-  async run({ page, baseUrl, evidence }) {
+  covers: ["src/features/bookings/", "src/app/(staff-portal)/(signed-in)/sessions/[id]/"],
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     const today = studioDate(new Date());
     await addClassType(page, baseUrl);
     await addMember(page, baseUrl, evidence, { name: "Mia Lee", email: "mia@example.com", membershipStartsOn: today });

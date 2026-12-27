@@ -1,5 +1,6 @@
 import { daysFromNow, expectServerInStudioTimeZone, studioDate, wallClock } from "./lib/studio-clock.mjs";
 import { addMember } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -103,8 +104,9 @@ async function chooseLastDay(page, formName, lastDay, preview) {
 export default {
   description:
     "Membership changes on a member's page: start (only with no current membership, today or later), switch plan (start date and last day kept), end with a last day today or later that cancels (never late-cancels) every membership booking on a later session and promotes the waitlist, with a preview count first; credit bookings stay; the ended membership can't pay after the last day; moving the last day earlier cancels more, moving it later or removing it restores nothing; start date and last day are the studio's local dates, so sessions at 00:30 and 23:30 local fall on the right side of them.",
-  covers: ["src/features/members/", "src/features/bookings/", "src/app/(staff-portal)/members/[id]/"],
-  async run({ page, baseUrl, evidence }) {
+  covers: ["src/features/members/", "src/features/bookings/", "src/app/(staff-portal)/(signed-in)/members/[id]/"],
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     await expectServerInStudioTimeZone(baseUrl);
     const today = studioDate(new Date());
     const yesterday = studioDate(daysFromNow(-1, 12, 0));

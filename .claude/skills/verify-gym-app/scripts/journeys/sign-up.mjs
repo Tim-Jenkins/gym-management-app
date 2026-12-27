@@ -1,5 +1,8 @@
 import { daysFromNow, wallClock } from "./lib/studio-clock.mjs";
 import { PASSWORD, signIn, signUp } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
+
+const MEMBER_SESSION_COOKIE = "better-auth.session_token";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -33,8 +36,16 @@ async function scheduleSpin(page, baseUrl, evidence) {
   return evidence.readData("sessions")[0];
 }
 
+function memberAccounts(evidence) {
+  return evidence.readData("accounts").filter((account) => account.kind === "member");
+}
+
+function staffAccountId(evidence) {
+  return evidence.readData("accounts").find((account) => account.kind === "staff")?.id;
+}
+
 function counts(evidence) {
-  return { members: evidence.readData("members").length, accounts: evidence.readData("accounts").length };
+  return { members: evidence.readData("members").length, accounts: memberAccounts(evidence).length };
 }
 
 function expectNothingStored(evidence, before, why) {
@@ -45,8 +56,9 @@ function expectNothingStored(evidence, before, why) {
 export default {
   description:
     "A new person signs up in the member portal (account and member stored together, email normalised, password hashed), lands on the portal home, buys credits, books a session, signs out and signs back in to see it; a wrong password is refused; validation, short passwords and duplicate emails (any case) are refused with nothing stored; staff see the new member but no longer have an Add member form.",
-  covers: ["src/features/member-portal/", "src/app/(member-portal)/", "src/features/members/", "src/app/(staff-portal)/members/", "src/lib/server/auth.ts", "src/lib/account-password.ts"],
-  async run({ page, baseUrl, evidence }) {
+  covers: ["src/features/member-portal/", "src/app/(member-portal)/", "src/features/members/", "src/app/(staff-portal)/(signed-in)/members/", "src/lib/server/auth.ts", "src/lib/account-password.ts"],
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     const session = await scheduleSpin(page, baseUrl, evidence);
     await page.goto(`${baseUrl}/members`);
     expect((await page.getByRole("form", { name: "Add member" }).count()) === 0, "the staff portal still offers an Add member form");
@@ -91,10 +103,10 @@ export default {
     await page.getByText("Signed in as Ada Lovelace").waitFor();
     await evidence.step("landed-on-portal-home");
 
-    const [account] = evidence.readData("accounts");
+    const [account] = memberAccounts(evidence);
     const [member] = evidence.readData("members");
-    const credentials = evidence.readData("account-credentials");
-    expect(evidence.readData("accounts").length === 1 && account.email === "ada@example.com" && account.name === "Ada Lovelace", `stored accounts: ${JSON.stringify(evidence.readData("accounts"))}`);
+    const credentials = evidence.readData("account-credentials").filter((credential) => credential.ownerId !== staffAccountId(evidence));
+    expect(memberAccounts(evidence).length === 1 && account.email === "ada@example.com" && account.name === "Ada Lovelace", `stored member accounts: ${JSON.stringify(memberAccounts(evidence))}`);
     expect(
       evidence.readData("members").length === 1 && member.email === "ada@example.com" && member.name === "Ada Lovelace" && member.accountId === account.id && member.membership === null,
       `the member was not stored with the account: ${JSON.stringify(evidence.readData("members"))}`,
@@ -102,7 +114,7 @@ export default {
     expect(credentials.length === 1 && credentials[0].ownerId === account.id, `stored credentials: ${credentials.length}`);
     expect(typeof credentials[0].password === "string" && !credentials[0].password.includes(PASSWORD), "the password was stored as typed instead of hashed");
     const cookies = await page.context().cookies();
-    const sessionCookie = cookies.find((cookie) => cookie.name.endsWith("session_token"));
+    const sessionCookie = cookies.find((cookie) => cookie.name === MEMBER_SESSION_COOKIE);
     expect(sessionCookie !== undefined && sessionCookie.httpOnly && sessionCookie.sameSite === "Lax", `session cookie: ${JSON.stringify(sessionCookie)}`);
     expect(!cookies.some((cookie) => cookie.value.includes(member.id)), "a cookie holds the member's id");
 
@@ -121,8 +133,8 @@ export default {
 
     await page.getByRole("navigation", { name: "Portal" }).getByRole("button", { name: "Sign out" }).click();
     await page.waitForURL(`${baseUrl}/portal`);
-    expect(!(await page.context().cookies()).some((cookie) => cookie.name.endsWith("session_token")), "signing out left the session cookie behind");
-    expect(evidence.readData("account-sessions").length === 0, "signing out left the session stored");
+    expect(!(await page.context().cookies()).some((cookie) => cookie.name === MEMBER_SESSION_COOKIE), "signing out left the session cookie behind");
+    expect(evidence.readData("account-sessions").filter((session) => session.accountId === account.id).length === 0, "signing out left the session stored");
     await page.goto(`${baseUrl}/portal/schedule`);
     await page.waitForURL(`${baseUrl}/portal`);
     await evidence.step("signed-out");
@@ -133,7 +145,7 @@ export default {
     await signInForm.getByRole("button", { name: "Sign in" }).click();
     await expectAlert(signInForm, "That email and password don't match an account.");
     expect(new URL(page.url()).pathname === "/portal", `a wrong password moved to ${page.url()}`);
-    expect(evidence.readData("account-sessions").length === 0, "a wrong password started a session");
+    expect(evidence.readData("account-sessions").filter((session) => session.accountId === account.id).length === 0, "a wrong password started a session");
     expect((await signInForm.getByLabel("Email").inputValue()) === "ada@example.com", "the sign-in form lost the email after a wrong password");
     await signInForm.getByLabel("Email").fill("nobody@example.com");
     await signInForm.getByLabel("Password").fill(PASSWORD);

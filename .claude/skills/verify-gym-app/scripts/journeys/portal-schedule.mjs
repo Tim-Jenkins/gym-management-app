@@ -1,5 +1,6 @@
 import { daysFromNow, studioDate, wallClock } from "./lib/studio-clock.mjs";
 import { addMember, signInAs } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -127,7 +128,8 @@ export default {
   description:
     "Member portal schedule at phone size: upcoming sessions with class type, time, coach and spots left or 'Full, N waiting', never another member's name; book and join a waitlist for the signed-in member only (a tampered member id is ignored) under the staff rules and refusals (cancelled, started, already booked, full, no entitlement, already waiting, not full), membership before credit; bookings show up across both portals.",
   covers: ["src/features/member-portal/", "src/app/(member-portal)/", "src/features/bookings/"],
-  async run({ page, baseUrl, evidence }) {
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     const today = studioDate(new Date());
     await addClassType(page, baseUrl);
     const ada = await addMember(page, baseUrl, evidence, { name: "Ada Lovelace", email: "ada@example.com", membershipStartsOn: today });
