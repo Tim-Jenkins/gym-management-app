@@ -1,4 +1,5 @@
 import { studioToday } from "./lib/studio-clock.mjs";
+import { signUp } from "./lib/members.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -30,13 +31,8 @@ export default {
   description: "From a member's page staff sell class packs of 1-50 credits; bad sizes are refused; the page shows the total balance and each pack's remaining credits.",
   covers: ["src/features/class-packs/", "src/app/(staff-portal)/members/[id]/"],
   async run({ page, baseUrl, evidence }) {
+    await signUp(page, baseUrl, evidence, { name: "Mary Jackson", email: "mary@example.com" });
     await page.goto(`${baseUrl}/members`);
-    const addMember = page.getByRole("form", { name: "Add member" });
-    await addMember.getByLabel("Name").fill("Mary Jackson");
-    await addMember.getByLabel("Email").fill("mary@example.com");
-    await addMember.getByLabel("Membership").selectOption("none");
-    await addMember.getByRole("button", { name: "Add member" }).click();
-    await addMember.getByRole("status").filter({ hasText: "Added Mary Jackson." }).waitFor();
     await page.getByRole("table", { name: "Members" }).getByRole("link", { name: "Mary Jackson" }).click();
     await page.getByRole("heading", { level: 1, name: "Mary Jackson" }).waitFor();
     const member = evidence.readData("members").find((m) => m.email === "mary@example.com");

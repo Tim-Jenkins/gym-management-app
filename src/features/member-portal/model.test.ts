@@ -10,21 +10,49 @@ import {
   packBoughtMessage,
   PORTAL_PAGES,
   unreadableDateMessage,
-  bookingRefusalForMember, isUpcoming, leavesSchedule, yourPlaceLabel, scheduleChoiceResult, signedInMemberId, waitlistLeaveResult, waitlistPositionLabel, waitlistRefusalForMember } from "./model";
+  bookingRefusalForMember, isUpcoming, leavesSchedule, yourPlaceLabel, scheduleChoiceResult, parseSignUp, waitlistLeaveResult, waitlistPositionLabel, waitlistRefusalForMember } from "./model";
 
-describe("signedInMemberId", () => {
-  it("reads a member id from the sign-in cookie", () => {
-    const id = "5f0c7a0e-3b8e-4f8e-9a51-6f3d2c1b0a99";
-    expect(signedInMemberId(id)).toBe(id);
+describe("parseSignUp", () => {
+  const valid = { name: "  Ada Lovelace ", email: "ADA@Example.com", password: "correct horse" };
+
+  it("trims the name and lowercases the email, keeping the password exactly", () => {
+    expect(parseSignUp(valid)).toEqual({ ok: true, value: { name: "Ada Lovelace", email: "ada@example.com", password: "correct horse" } });
   });
 
-  it("treats a missing cookie as signed out", () => {
-    expect(signedInMemberId(undefined)).toBeUndefined();
+  it("reports one message per invalid field", () => {
+    expect(parseSignUp({ name: "", email: "not-an-email", password: "short" })).toEqual({
+      ok: false,
+      fieldErrors: {
+        name: "Enter your name",
+        email: "Enter a valid email address",
+        password: "Use at least 8 characters for your password",
+      },
+    });
   });
 
-  it("treats a cookie that is not a member id as signed out", () => {
-    expect(signedInMemberId("not-a-member-id")).toBeUndefined();
-    expect(signedInMemberId("")).toBeUndefined();
+  it("asks for every field when the form sends nothing", () => {
+    const result = parseSignUp({ name: null, email: null, password: null });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(Object.keys(result.fieldErrors).sort()).toEqual(["email", "name", "password"]);
+  });
+
+  it("accepts a 120-character name and explains why a longer one is rejected", () => {
+    expect(parseSignUp({ ...valid, name: "A".repeat(120) }).ok).toBe(true);
+    expect(parseSignUp({ ...valid, name: "A".repeat(121) })).toEqual({ ok: false, fieldErrors: { name: "Keep the name to 120 characters or fewer" } });
+  });
+
+  it("explains that a name with a NUL character can't be stored, instead of failing", () => {
+    expect(parseSignUp({ ...valid, name: "Nul\u0000Byte" })).toEqual({ ok: false, fieldErrors: { name: "Remove the hidden character from the name" } });
+  });
+
+  it("accepts passwords from 8 to 128 characters", () => {
+    expect(parseSignUp({ ...valid, password: "x".repeat(8) }).ok).toBe(true);
+    expect(parseSignUp({ ...valid, password: "x".repeat(128) }).ok).toBe(true);
+    expect(parseSignUp({ ...valid, password: "x".repeat(129) })).toEqual({
+      ok: false,
+      fieldErrors: { password: "Keep the password to 128 characters or fewer" },
+    });
   });
 });
 

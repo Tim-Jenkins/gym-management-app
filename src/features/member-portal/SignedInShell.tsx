@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { PORTAL_PAGES, PORTAL_PATH } from "./model";
+import { PORTAL_PAGES } from "./model";
 import { signOut } from "./server/actions";
 import { requireMember } from "./server/signed-in-member";
 
@@ -14,9 +14,6 @@ export async function SignedInShell({ children }: { readonly children: ReactNode
               <a href={page.href}>{page.label}</a>
             </li>
           ))}
-          <li>
-            <a href={PORTAL_PATH}>Switch member</a>
-          </li>
           <li>
             <form action={signOut}>
               <button type="submit">Sign out</button>

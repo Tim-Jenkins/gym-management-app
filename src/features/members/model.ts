@@ -16,23 +16,15 @@ export const Membership = z.object({
 });
 export type Membership = z.infer<typeof Membership>;
 
-const MembershipChoice = z.enum(["none", ...MembershipPlan.options], "Choose a membership");
+export const MemberName = z
+  .string("Enter your name")
+  .trim()
+  .min(1, "Enter your name")
+  .max(120, "Keep the name to 120 characters or fewer")
+  .refine((name) => !name.includes("\u0000"), "Remove the hidden character from the name");
 
-const NewMemberFields = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Enter the member's name")
-    .max(120, "Keep the name to 120 characters or fewer")
-    .refine((name) => !name.includes("\u0000"), "Remove the hidden character from the name"),
-  email: z.email("Enter a valid email address").trim().toLowerCase(),
-  plan: MembershipChoice,
-  startsOn: z.unknown().optional(),
-});
-type NewMemberField = keyof z.infer<typeof NewMemberFields>;
-export type NewMemberFieldErrors = Partial<Record<NewMemberField, string>>;
+export const MemberEmail = z.email("Enter a valid email address").trim().toLowerCase();
 
-const MembershipRequest = NewMemberFields.pick({ plan: true, startsOn: true });
 const MembershipDate = z.iso.date();
 
 export type NewMember = {
@@ -45,38 +37,11 @@ export const Member = z.object({
   id: MemberId,
   name: z.string(),
   email: z.string(),
+  accountId: z.string().nullable().default(null),
   joinedAt: z.iso.datetime(),
   membership: Membership.nullable(),
 });
 export type Member = z.infer<typeof Member>;
-
-export type AddMemberResult =
-  | { readonly status: "idle" }
-  | { readonly status: "added"; readonly member: Member }
-  | { readonly status: "invalid"; readonly fieldErrors: NewMemberFieldErrors }
-  | { readonly status: "duplicate"; readonly email: string };
-
-export function parseNewMember(
-  input: unknown,
-): { readonly ok: true; readonly value: NewMember } | { readonly ok: false; readonly fieldErrors: NewMemberFieldErrors } {
-  const fieldErrors: NewMemberFieldErrors = {};
-  const result = NewMemberFields.safeParse(input);
-  if (!result.success) {
-    for (const issue of result.error.issues) {
-      const field = NewMemberFields.keyof().safeParse(issue.path[0]);
-      if (field.success && fieldErrors[field.data] === undefined) {
-        fieldErrors[field.data] = issue.message;
-      }
-    }
-  }
-  const choice = MembershipRequest.safeParse(input);
-  const start = choice.success && choice.data.plan !== "none" ? MembershipDate.safeParse(choice.data.startsOn) : null;
-  if (start !== null && !start.success) fieldErrors.startsOn = "Enter the membership start date";
-  if (!result.success || (start !== null && !start.success)) return { ok: false, fieldErrors };
-  const { name, email, plan } = result.data;
-  if (plan === "none" || start === null) return { ok: true, value: { name, email, membership: null } };
-  return { ok: true, value: { name, email, membership: { plan, startsOn: start.data } } };
-}
 
 export function coversDate(membership: Membership, date: string): boolean {
   return membership.startsOn <= date && (membership.lastDay === null || date <= membership.lastDay);

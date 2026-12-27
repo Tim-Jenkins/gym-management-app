@@ -6,7 +6,7 @@ Every user-facing feature, from the user's point of view. One file per feature.
 |---|---|---|
 | Home and navigation | [home-navigation.md](home-navigation.md) | `home-navigation` |
 | Members list | [members-list.md](members-list.md) | `members-list` |
-| Add a member | [add-member.md](add-member.md) | `add-member` |
+| Sign up (the only way a member comes to exist) | [sign-up.md](sign-up.md) | `sign-up` |
 | Member details | [member-details.md](member-details.md) | `member-details` |
 | Membership changes (start, switch plan, end with a last day) | [membership.md](membership.md) | `membership` |
 | Class types | [class-types.md](class-types.md) | `class-types` |
@@ -15,7 +15,9 @@ Every user-facing feature, from the user's point of view. One file per feature.
 | Bookings (book, cancel a booking, cancel a session) | [bookings.md](bookings.md) | `bookings` |
 | Waitlist and promotion | [waitlist.md](waitlist.md) | `waitlist` |
 | Demo data | [demo-data.md](demo-data.md) | `demo-data` |
-| Member portal (sign-in shell) | [member-portal.md](member-portal.md) | `member-portal` |
+| Member portal (sign in, sign out, who is signed in) | [member-portal.md](member-portal.md) | `member-portal` |
 | Member portal schedule (book, join a waitlist) | [portal-schedule.md](portal-schedule.md) | `portal-schedule` |
 | Member portal my bookings (cancel, leave a waitlist) | [portal-bookings.md](portal-bookings.md) | `portal-bookings` |
 | Member portal membership and class packs | [portal-membership.md](portal-membership.md) | `portal-membership` |
+
+Members come to exist only by signing up in the portal, so journeys create them with `scripts/journeys/lib/members.mjs`: they sign up, then staff start a membership or sell a class pack from the member's page. Where a map file says "adds" or "staff add" a member, that is what happens.

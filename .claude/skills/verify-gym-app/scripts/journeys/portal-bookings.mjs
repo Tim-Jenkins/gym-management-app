@@ -1,4 +1,5 @@
 import { daysFromNow, studioDate, wallClock } from "./lib/studio-clock.mjs";
+import { addMember, signInAs } from "./lib/members.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -28,31 +29,6 @@ async function addClassType(page, baseUrl) {
   await form.getByLabel("Default capacity").fill("20");
   await form.getByRole("button", { name: "Add class type" }).click();
   await form.getByRole("status").filter({ hasText: "Added Spin." }).waitFor();
-}
-
-async function addMember(page, baseUrl, evidence, { name, email, membershipStartsOn, credits }) {
-  await page.goto(`${baseUrl}/members`);
-  const form = page.getByRole("form", { name: "Add member" });
-  await form.getByLabel("Name").fill(name);
-  await form.getByLabel("Email").fill(email);
-  if (membershipStartsOn === undefined) {
-    await form.getByLabel("Membership").selectOption("none");
-  } else {
-    await form.getByLabel("Membership").selectOption("monthly");
-    await form.getByLabel("Start date").fill(membershipStartsOn);
-  }
-  await form.getByRole("button", { name: "Add member" }).click();
-  await form.getByRole("status").filter({ hasText: `Added ${name}.` }).waitFor();
-  const member = evidence.readData("members").find((m) => m.email === email);
-  expect(member !== undefined, `${name} was not stored`);
-  if (credits !== undefined) {
-    await page.goto(`${baseUrl}/members/${member.id}`);
-    const sell = page.getByRole("form", { name: "Sell class pack" });
-    await sell.getByLabel("Credits").fill(String(credits));
-    await sell.getByRole("button", { name: "Sell class pack" }).click();
-    await sell.getByRole("status").filter({ hasText: "Sold a pack of" }).waitFor();
-  }
-  return member;
 }
 
 async function scheduleSession(page, baseUrl, evidence, { startsAt, coach, capacity }) {
@@ -105,13 +81,6 @@ async function staffWaitlist(page) {
 async function creditBalance(page, baseUrl, member) {
   await page.goto(`${baseUrl}/members/${member.id}`);
   return (await page.getByTestId("credit-balance").textContent())?.trim();
-}
-
-async function signIn(page, baseUrl, name) {
-  await page.goto(`${baseUrl}/portal`);
-  await page.getByRole("form", { name: "Who are you?" }).getByRole("button", { name }).click();
-  await page.waitForURL(`${baseUrl}/portal/home`);
-  await page.getByText(`Signed in as ${name}`).waitFor();
 }
 
 async function openMyBookings(page, baseUrl) {
@@ -229,7 +198,7 @@ export default {
 
     const staff = await page.context().newPage();
     await page.setViewportSize(PHONE);
-    await signIn(page, baseUrl, "Grace Hopper");
+    await signInAs(page, baseUrl, evidence, "Grace Hopper");
     await page.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "My bookings" }).click();
     await page.waitForURL(`${baseUrl}/portal/bookings`);
     await page.getByRole("heading", { level: 1, name: "My bookings" }).waitFor();
@@ -303,7 +272,7 @@ export default {
 
     const sam = await scheduleSession(staff, baseUrl, evidence, { startsAt: nextMinuteAtLeast(50), coach: "Sam", capacity: 5 });
     await staffBook(staff, baseUrl, sam, "Ada Lovelace");
-    await signIn(page, baseUrl, "Ada Lovelace");
+    await signInAs(page, baseUrl, evidence, "Ada Lovelace");
     await openMyBookings(page, baseUrl);
     await expectList(page, "my-booking", ["Sam", "Lou", "Kim"], "Ada's upcoming bookings");
     await expectList(page, "my-waitlist-place", ["Joy"], "Ada's waitlist places");
@@ -346,7 +315,7 @@ export default {
     const joyWaiting = await staffWaitlist(staff);
     expect(JSON.stringify(joyWaiting) === JSON.stringify(["1. Nell Ward"]), `staff portal shows waitlist ${JSON.stringify(joyWaiting)} for Joy's session after Ada left`);
 
-    await signIn(page, baseUrl, "Nell Ward");
+    await signInAs(page, baseUrl, evidence, "Nell Ward");
     await openMyBookings(page, baseUrl);
     await expectList(page, "my-waitlist-place", ["Kim", "Joy"], "Nell's waitlist places");
     expect((await textOf(waitlistPlace(page, "Kim"), "my-waitlist-position")) === "Position 1 on the waitlist", "Nell did not move up Kim's waitlist after Ada was promoted");
@@ -355,7 +324,7 @@ export default {
     await evidence.step("waitlist-positions-move-up");
     await staff.close();
 
-    await signIn(page, baseUrl, "Ada Lovelace");
+    await signInAs(page, baseUrl, evidence, "Ada Lovelace");
     const waitMs = new Date(sam.startsAt).getTime() - Date.now() + 2_000;
     evidence.note("waiting for Sam's session to start (ms)", waitMs);
     if (waitMs > 0) await page.waitForTimeout(waitMs);

@@ -1,4 +1,5 @@
 import { daysFromNow, expectServerInStudioTimeZone, studioDate, wallClock } from "./lib/studio-clock.mjs";
+import { addMember, signInAs } from "./lib/members.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -18,24 +19,6 @@ async function addClassType(page, baseUrl) {
   await form.getByLabel("Default capacity").fill("20");
   await form.getByRole("button", { name: "Add class type" }).click();
   await form.getByRole("status").filter({ hasText: "Added Spin." }).waitFor();
-}
-
-async function addMember(page, baseUrl, evidence, { name, email, membershipStartsOn }) {
-  await page.goto(`${baseUrl}/members`);
-  const form = page.getByRole("form", { name: "Add member" });
-  await form.getByLabel("Name").fill(name);
-  await form.getByLabel("Email").fill(email);
-  if (membershipStartsOn === undefined) {
-    await form.getByLabel("Membership").selectOption("none");
-  } else {
-    await form.getByLabel("Membership").selectOption("monthly");
-    await form.getByLabel("Start date").fill(membershipStartsOn);
-  }
-  await form.getByRole("button", { name: "Add member" }).click();
-  await form.getByRole("status").filter({ hasText: `Added ${name}.` }).waitFor();
-  const member = evidence.readData("members").find((m) => m.email === email);
-  expect(member !== undefined, `${name} was not stored`);
-  return member;
 }
 
 async function scheduleSession(page, baseUrl, evidence, { startsAt, coach, capacity }) {
@@ -78,13 +61,6 @@ async function staffRows(page) {
   const cells = [];
   for (let index = 0; index < (await rows.count()); index += 1) cells.push((await rows.nth(index).locator("td").allTextContents()).slice(0, 3));
   return cells;
-}
-
-async function signIn(page, baseUrl, name) {
-  await page.goto(`${baseUrl}/portal`);
-  await page.getByRole("form", { name: "Who are you?" }).getByRole("button", { name }).click();
-  await page.waitForURL(`${baseUrl}/portal/home`);
-  await page.getByText(`Signed in as ${name}`).waitFor();
 }
 
 async function openMembership(page, baseUrl) {
@@ -198,7 +174,7 @@ export default {
 
     const staff = await page.context().newPage();
     await page.setViewportSize(PHONE);
-    await signIn(page, baseUrl, "Ada Lovelace");
+    await signInAs(page, baseUrl, evidence, "Ada Lovelace");
     await page.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Membership" }).click();
     await page.waitForURL(`${baseUrl}/portal/membership`);
     await page.getByRole("heading", { level: 1, name: "Membership" }).waitFor();
@@ -322,7 +298,7 @@ export default {
     await expectPhoneLayout(page, "membership page with a pack");
     await evidence.step("buys-class-pack");
 
-    await signIn(page, baseUrl, "Tom Kerr");
+    await signInAs(page, baseUrl, evidence, "Tom Kerr");
     await openMembership(page, baseUrl);
     await expectText(page, "portal-membership-none", "No membership");
     expect((await page.getByRole("form", { name: "Switch plan" }).count()) === 0, "a member with no membership is offered a plan switch");

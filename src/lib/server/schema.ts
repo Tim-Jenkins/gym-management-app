@@ -1,6 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { bigint, check, date, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 function insertionOrder() {
   return bigint("seq", { mode: "number" }).generatedAlwaysAsIdentity();
@@ -14,6 +14,72 @@ function calendarDate(name: string) {
   return date(name, { mode: "string" });
 }
 
+export const accounts = pgTable("accounts", {
+  seq: insertionOrder(),
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull(),
+  image: text("image"),
+  createdAt: instant("created_at").notNull(),
+  updatedAt: instant("updated_at").notNull(),
+});
+
+export const accountSessions = pgTable(
+  "account_sessions",
+  {
+    seq: insertionOrder(),
+    id: text("id").primaryKey(),
+    token: text("token").notNull().unique(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    expiresAt: instant("expires_at").notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: instant("created_at").notNull(),
+    updatedAt: instant("updated_at").notNull(),
+  },
+  (table) => [index("account_sessions_account_id_idx").on(table.accountId)],
+);
+
+export const accountCredentials = pgTable(
+  "account_credentials",
+  {
+    seq: insertionOrder(),
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    providerId: text("provider_id").notNull(),
+    providerAccountId: text("provider_account_id").notNull(),
+    password: text("password"),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: instant("access_token_expires_at"),
+    refreshTokenExpiresAt: instant("refresh_token_expires_at"),
+    scope: text("scope"),
+    createdAt: instant("created_at").notNull(),
+    updatedAt: instant("updated_at").notNull(),
+  },
+  (table) => [index("account_credentials_owner_id_idx").on(table.ownerId)],
+);
+
+export const accountVerifications = pgTable(
+  "account_verifications",
+  {
+    seq: insertionOrder(),
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: instant("expires_at").notNull(),
+    createdAt: instant("created_at").notNull(),
+    updatedAt: instant("updated_at").notNull(),
+  },
+  (table) => [index("account_verifications_identifier_idx").on(table.identifier)],
+);
+
 export const members = pgTable(
   "members",
   {
@@ -21,6 +87,9 @@ export const members = pgTable(
     id: uuid("id").primaryKey(),
     name: text("name").notNull(),
     email: text("email").notNull().unique(),
+    accountId: text("account_id")
+      .unique()
+      .references(() => accounts.id),
     joinedAt: instant("joined_at").notNull(),
     membershipPlan: text("membership_plan"),
     membershipStartsOn: calendarDate("membership_starts_on"),

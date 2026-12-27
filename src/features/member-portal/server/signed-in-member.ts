@@ -1,12 +1,12 @@
 import "server-only";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getMember, type Member } from "@/features/members";
-import { PORTAL_PATH, SIGNED_IN_MEMBER_COOKIE, signedInMemberId } from "../model";
+import { getMemberForAccount, type Member } from "@/features/members";
+import { signedInAccountId } from "@/lib/server/auth";
+import { PORTAL_PATH } from "../model";
 
 export async function currentMember(): Promise<Member | undefined> {
-  const id = signedInMemberId((await cookies()).get(SIGNED_IN_MEMBER_COOKIE)?.value);
-  return id === undefined ? undefined : getMember(id);
+  const accountId = await signedInAccountId();
+  return accountId === undefined ? undefined : getMemberForAccount(accountId);
 }
 
 export async function requireMember(): Promise<Member> {

@@ -11,7 +11,7 @@ You are proving behaviour on the real running app, not trusting a test or a summ
 
 ```sh
 npm run verify -- run all              # every journey
-npm run verify -- run add-member       # one or more by name
+npm run verify -- run sign-up          # one or more by name
 npm run verify -- list                 # what exists
 ```
 
@@ -42,7 +42,7 @@ Proof standards:
 
 ## Writing a journey
 
-Add `scripts/journeys/<name>.mjs` exporting `{ description, covers, run({ page, baseUrl, evidence }) }`. `covers` lists the `src/` files and folders (ending in `/`) whose changes this journey proves; the stop gate uses it to decide which journeys a change needs. Find elements by role, label and `data-testid`, never by coordinates or CSS position. Call `evidence.step(label)` after each meaningful state, and throw an `Error` with a specific message when an expectation fails. Copy the shape of `add-member.mjs`.
+Add `scripts/journeys/<name>.mjs` exporting `{ description, covers, run({ page, baseUrl, evidence }) }`. `covers` lists the `src/` files and folders (ending in `/`) whose changes this journey proves; the stop gate uses it to decide which journeys a change needs. Find elements by role, label and `data-testid`, never by coordinates or CSS position. Call `evidence.step(label)` after each meaningful state, and throw an `Error` with a specific message when an expectation fails. Copy the shape of `sign-up.mjs`, and create members through `journeys/lib/members.mjs` (they sign up in the portal; there is no other way).
 
 ## Setup on a new machine
 
