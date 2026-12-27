@@ -1,24 +1,7 @@
+import { daysFromNow, studioDate, wallClock } from "./lib/studio-clock.mjs";
+
 function expect(condition, message) {
   if (!condition) throw new Error(message);
-}
-
-function pad(value) {
-  return String(value).padStart(2, "0");
-}
-
-function wallClock(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function daysFromNow(days, hours, minutes) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  date.setHours(hours, minutes, 0, 0);
-  return date;
-}
-
-function studioDate(date) {
-  return wallClock(date).slice(0, 10);
 }
 
 function nextMinuteAtLeast(secondsAhead) {

@@ -1,31 +1,16 @@
 import { z } from "zod";
+import { formatInStudio, parseWallClock, studioDate, toWallClock } from "@/lib/studio-time";
+
+export { parseWallClock, toWallClock };
 
 export const SessionId = z.uuid().brand<"SessionId">();
 export type SessionId = z.infer<typeof SessionId>;
 
 const MINUTE_MS = 60_000;
-const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 
 const CAPACITY_ERROR = "Enter the capacity as a whole number of places above zero";
 const START_ERROR = "Enter the start date and time";
 const FUTURE_START_ERROR = "Choose a start time in the future";
-
-export function parseWallClock(text: string): Date | undefined {
-  const match = WALL_CLOCK.exec(text.trim());
-  if (match === null) return undefined;
-  const [year, month, day, hour, minute] = match.slice(1).map(Number);
-  if (year === undefined || month === undefined || day === undefined || hour === undefined || minute === undefined) return undefined;
-  const date = new Date(year, month - 1, day, hour, minute);
-  return toWallClock(date) === text.trim() ? date : undefined;
-}
-
-function twoDigits(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-export function toWallClock(date: Date): string {
-  return `${String(date.getFullYear())}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}T${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
-}
 
 function wallClock() {
   return z.preprocess((value) => (typeof value === "string" ? (parseWallClock(value) ?? value) : value), z.date({ error: START_ERROR }));
@@ -201,7 +186,7 @@ function firstMessage(error: z.ZodError): string {
   return error.issues[0]?.message ?? "Check this field";
 }
 
-const startFormat = new Intl.DateTimeFormat("en-GB", {
+const startFormat: Intl.DateTimeFormatOptions = {
   weekday: "short",
   day: "numeric",
   month: "short",
@@ -209,13 +194,13 @@ const startFormat = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
   hourCycle: "h23",
-});
-const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+};
+const timeFormat: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 
 export function formatStart(date: Date): string {
-  return startFormat.format(date);
+  return formatInStudio(date, startFormat);
 }
 
 export function formatEnd(start: Date, end: Date): string {
-  return start.toDateString() === end.toDateString() ? timeFormat.format(end) : startFormat.format(end);
+  return formatInStudio(end, studioDate(start) === studioDate(end) ? timeFormat : startFormat);
 }

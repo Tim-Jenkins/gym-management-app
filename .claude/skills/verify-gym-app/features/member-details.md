@@ -1,6 +1,6 @@
 # Member details
 
-A page per member at `/members/<id>`: name, email, membership, start date, last day (when set), status and join date (`member-joined`, e.g. "1 Jan 2027": the day they were added, in the studio's time zone, the server's `TZ`). The Membership section ([membership.md](membership.md)) and the class-packs section ([class-packs.md](class-packs.md)) sit below it.
+A page per member at `/members/<id>`: name, email, membership, start date, last day (when set), status and join date (`member-joined`, e.g. "1 Jan 2027": the day they were added, in the studio's time zone, `STUDIO_TIME_ZONE`). The Membership section ([membership.md](membership.md)) and the class-packs section ([class-packs.md](class-packs.md)) sit below it.
 
 ## Sub-features
 - Shows the membership plan, its start date, its last day when it has one, and status ("Active", "Active until <date>", "Starts <date>" or "Ended <date>").

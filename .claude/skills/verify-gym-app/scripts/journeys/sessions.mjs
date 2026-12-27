@@ -1,24 +1,7 @@
+import { clockTime, daysFromNow, expectServerInStudioTimeZone, wallClock } from "./lib/studio-clock.mjs";
+
 function expect(condition, message) {
   if (!condition) throw new Error(message);
-}
-
-function pad(value) {
-  return String(value).padStart(2, "0");
-}
-
-function wallClock(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function clockTime(date) {
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function daysFromNow(days, hours, minutes) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  date.setHours(hours, minutes, 0, 0);
-  return date;
 }
 
 function nextMinuteAtLeast(secondsAhead) {
@@ -70,6 +53,7 @@ export default {
     "Sessions: schedule from a class type with capacity pre-filled, refuse past starts and capacity below 1, list by start with end time, edit coach/start/capacity before the start and only the coach after it.",
   covers: ["src/features/sessions/", "src/app/(staff-portal)/sessions/"],
   async run({ page, baseUrl, evidence }) {
+    await expectServerInStudioTimeZone(baseUrl);
     await page.goto(`${baseUrl}/sessions`);
     await page.getByRole("heading", { level: 1, name: "Sessions" }).waitFor();
     await page.getByTestId("sessions-need-class-type").waitFor();

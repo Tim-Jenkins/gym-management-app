@@ -3,6 +3,9 @@ import { cancellationStatus } from "@/features/bookings";
 import { type ClassType, ClassTypeId } from "@/features/class-types";
 import { hasActiveMembership, type Member, MemberId, studioDate } from "@/features/members";
 import { type DemoActivity, demoActivity, demoClassTypes, demoLastDays, demoMembers, demoSessionSoon, demoSessions, sessionRecord } from "./model";
+import { studioInTimeZone } from "@/lib/studio-time-zone-for-tests";
+
+studioInTimeZone("UTC");
 
 const randomUUID = () => crypto.randomUUID();
 const HOUR_MS = 3_600_000;
@@ -27,7 +30,7 @@ function loadAt(now: Date): DemoGym {
   return { now, members, upcomingSessions, ...demoActivity({ now, members, classTypes, upcomingSessions, newId: randomUUID }) };
 }
 
-const loadTimes = Array.from({ length: 7 }, (_, day) => [0, 6.5, 9.25, 13, 20, 23.9].map((hour) => new Date(2026, 11, 14 + day, 0, hour * 60))).flat();
+const loadTimes = Array.from({ length: 7 }, (_, day) => [0, 6.5, 9.25, 13, 20, 23.9].map((hour) => new Date(Date.UTC(2026, 11, 14 + day, 0, hour * 60)))).flat();
 
 describe.each(loadTimes.map((now) => ({ now, gym: loadAt(now) })))("demo activity loaded at $now", ({ now, gym }) => {
   const sessions = [...gym.pastSessions, ...gym.upcomingSessions];

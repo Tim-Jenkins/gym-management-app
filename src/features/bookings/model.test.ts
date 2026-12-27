@@ -33,10 +33,10 @@ const OTHER_SESSION_ID = "8f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
 const MARY = "1f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
 const ADA = "2f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
 const PACK_ID = "a1111111-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
-const START = new Date(2026, 11, 20, 18, 0);
-const CUTOFF = new Date(2026, 11, 20, 6, 0);
+const START = new Date(Date.UTC(2026, 11, 20, 18, 0));
+const CUTOFF = new Date(Date.UTC(2026, 11, 20, 6, 0));
 const JUST_BEFORE_CUTOFF = new Date(CUTOFF.getTime() - 1);
-const BOOKED_AT = new Date(2026, 11, 15, 12, 0);
+const BOOKED_AT = new Date(Date.UTC(2026, 11, 15, 12, 0));
 
 let nextId = 0;
 function booking(overrides: Partial<Record<keyof Booking, unknown>> = {}): Booking {
@@ -150,7 +150,7 @@ describe("labels", () => {
 const CARL = "3f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
 const NELL = "4f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
 const PAM = "5f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f";
-const LATER = new Date(2026, 11, 16, 9, 0);
+const LATER = new Date(Date.UTC(2026, 11, 16, 9, 0));
 
 function waiting(memberId: string, overrides: Partial<Record<keyof WaitlistEntry, unknown>> = {}): WaitlistEntry {
   nextId += 1;
@@ -410,10 +410,10 @@ describe("memberPlace", () => {
 });
 
 describe("a member's own bookings", () => {
-  const NOW = new Date(2026, 11, 18, 12, 0);
+  const NOW = new Date(Date.UTC(2026, 11, 18, 12, 0));
   const later = { id: SESSION_ID, startsAt: START, capacity: 1, cancelled: false };
-  const earlier = { id: OTHER_SESSION_ID, startsAt: new Date(2026, 11, 19, 9, 0), capacity: 1, cancelled: false };
-  const started = { id: "9f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f", startsAt: new Date(2026, 11, 17, 9, 0), capacity: 5, cancelled: false };
+  const earlier = { id: OTHER_SESSION_ID, startsAt: new Date(Date.UTC(2026, 11, 19, 9, 0)), capacity: 1, cancelled: false };
+  const started = { id: "9f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f", startsAt: new Date(Date.UTC(2026, 11, 17, 9, 0)), capacity: 5, cancelled: false };
   const sessions = [later, earlier, started];
   const entry = (memberId: string, sessionId: string, status: WaitlistEntry["status"] = "waiting") =>
     WaitlistEntry.parse({ id: crypto.randomUUID(), sessionId, memberId, status, joinedAt: BOOKED_AT.toISOString(), leftAt: null });
