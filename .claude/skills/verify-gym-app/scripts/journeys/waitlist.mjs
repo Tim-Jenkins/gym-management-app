@@ -131,6 +131,8 @@ async function expectWaitlist(page, expected) {
   }
   const shown = await rowTexts(page, "waitlist-entry");
   expect(JSON.stringify(shown) === JSON.stringify(expected), `waitlist ${JSON.stringify(shown)}, expected ${JSON.stringify(expected)}`);
+  const marker = await page.getByRole("list", { name: "Waitlist", exact: true }).evaluate((list) => list.ownerDocument.defaultView?.getComputedStyle(list).listStyleType);
+  expect(marker === "none", `the waitlist shows each position twice: the list draws its own "${marker}" marker before the written position`);
 }
 
 async function bookingRows(page) {
