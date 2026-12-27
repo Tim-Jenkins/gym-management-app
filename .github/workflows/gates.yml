@@ -26,3 +26,16 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: node "$RUNNER_TEMP/gates/check-gates.mjs" "origin/${BASE_REF}" HEAD
+      - name: Take the migration check from the base branch, not from the PR (the PR's copy only until main has one)
+        if: ${{ !cancelled() }}
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/gates"
+          git show "origin/${BASE_REF}:scripts/check-migrations.mjs" > "$RUNNER_TEMP/gates/check-migrations.mjs" 2>/dev/null || git show HEAD:scripts/check-migrations.mjs > "$RUNNER_TEMP/gates/check-migrations.mjs"
+      - name: Migrations are forward only, and destructive ones need the operator's destructive-migration label
+        if: ${{ !cancelled() }}
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: node "$RUNNER_TEMP/gates/check-migrations.mjs" "origin/${BASE_REF}" HEAD

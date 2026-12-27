@@ -75,6 +75,21 @@ Gates are the files that decide what counts as green: lint rules and configs, `t
 - A disabled or soft-failed check always comes out, because it stops guarding every case.
 - Never bypass an approval GitHub enforces (branch protection, required checks, required reviews).
 
+## Migrations
+
+Schema changes are SQL in `drizzle/`, generated with `npm run db:generate` from `src/lib/server/schema.ts`. They run forward only, before the new code is live, so for a while the old app version runs against the new schema. CI's `gates` job runs `scripts/check-migrations.mjs` over every migration a PR adds:
+
+- **Additive passes:** a new table, a nullable column, a `NOT NULL` column with a default, an index, a constraint, inserted rows.
+- **Destructive fails until the operator adds the `destructive-migration` label:** dropping or renaming a table or column, a type change, `DELETE`, `TRUNCATE`, `UPDATE`, a new `NOT NULL` without a default, and anything the check doesn't recognise. Never add that label yourself.
+- **Merged migrations never change:** editing or deleting one, its snapshot or its journal entry always fails. Add a new migration instead.
+
+Ship a rename or removal as **expand then contract**, in separate PRs:
+
+1. **Expand** (additive): add the new column or table, nullable or with a default. The code writes both old and new, and reads the new one with a fallback to the old.
+2. **Backfill**, if existing rows need the new value: an `UPDATE` migration, which needs the label, or code that fills it as rows are written.
+3. **Switch**: the code reads and writes only the new shape. Nothing uses the old column any more.
+4. **Contract** (destructive, needs the label): drop the old column, or add the `NOT NULL`. Ask for the label in the run report, and carry on with other work while it waits.
+
 ## Subagents
 
 Use them for independent slices and for verification, not to split one change. Each brief stands alone: goal, scope, done predicate, how to verify, what to report. For code-writing subagents use the `builder` agent with worktree isolation, and tell it to run `npm ci` in its worktree first. Keep raw output in the subagent; take back its summary and evidence paths.
