@@ -7,12 +7,24 @@ Running a boutique fitness studio: who the members are, which classes are on, an
 ### People
 
 **Staff**:
-A person working at the studio who uses the staff portal. Staff can act on any member's behalf.
+A person working at the studio who uses the staff portal. Staff can act on any member's behalf. Staff are not members: a coach who also takes classes has a separate member account with a different email.
 _Avoid_: User, admin, operator
 
 **Member**:
-A person registered with the studio who can be booked into sessions. A member manages their own bookings through the member portal.
+A person who signed up with the studio and can be booked into sessions. A member manages their own bookings through the member portal. Staff never create members; they act on members who exist.
 _Avoid_: Customer, client, user, athlete
+
+**Account**:
+A person's sign-in identity: an email and a password. An account is either a member's or a staff account, never both, and an email belongs to at most one account. A member account is created when they sign up; a staff account is created by existing staff.
+_Avoid_: User, login, profile
+
+**Setup link**:
+A single-use link that expires, which existing staff hand to a new member of staff so they can set their password. The first staff account is created outside the app, by a one-off command, not through a setup link.
+_Avoid_: Invite, activation link
+
+**Signing up**:
+Creating an account and its member together through the member portal. The only way a member comes to exist.
+_Avoid_: Registering, joining, onboarding
 
 **Staff portal**:
 The part of the app staff use to run the studio: members, class types, sessions and everyone's bookings.
@@ -23,6 +35,10 @@ The part of the app a member uses to manage their own bookings and see their mem
 _Avoid_: Member app, customer portal, self-service
 
 ### Schedule
+
+**Studio time zone**:
+The one time zone the studio runs in. Session times are shown and entered in it, and a session's date, today, a start date and a last day are all calendar dates in it.
+_Avoid_: Server time, local time, UTC
 
 **Class type**:
 A kind of class the studio runs, such as Spin or Yoga, with a default duration and capacity.

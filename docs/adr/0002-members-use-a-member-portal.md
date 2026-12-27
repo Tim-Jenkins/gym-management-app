@@ -1,9 +1,12 @@
 ---
 status: accepted
 supersedes: 0001
+amended_by: 0003
 ---
 
 # Members use a member portal in the same app as the staff portal
+
+ADR 0003 replaces this decision's sign-in: members and staff now sign in with an email and password, and the staff portal is no longer open.
 
 Members now manage their own bookings and membership through a member portal: booking, cancelling a booking, joining and leaving a waitlist, starting, switching and ending a membership, and buying class packs. Nothing is paid for. Both portals use one set of rules; the only difference is who they can act for. A member can act only for themselves, and staff can act for any member.
 
