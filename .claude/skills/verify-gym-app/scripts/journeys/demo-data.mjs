@@ -1,16 +1,14 @@
+import { clockTime, expectServerInStudioTimeZone, studioDate } from "./lib/studio-clock.mjs";
+
 function expect(condition, message) {
   if (!condition) throw new Error(message);
-}
-
-function studioDate(at) {
-  const date = new Date(at);
-  return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 export default {
   description: "Demo data: an empty gym offers it on the home page; two tabs pressing it at once load it exactly once (the other is refused); it fills members, class types, a past week and two weeks ahead of sessions, bookings (past, upcoming, one inside the cutoff), a full session with a waitlist that promotes on cancelling, class packs (one nearly used up) and a membership with a last day next week, all obeying the domain rules; and the offer goes away.",
   covers: ["src/features/demo-data/", "src/app/(staff-portal)/page.tsx"],
   async run({ page, baseUrl, evidence }) {
+    await expectServerInStudioTimeZone(baseUrl);
     await page.goto(baseUrl);
     const form = page.getByRole("form", { name: "Load demo data" });
     await form.waitFor();
@@ -73,6 +71,9 @@ export default {
     expect(past.every((session) => startOf(session) > now - 8 * DAY), "past sessions should be from the last week");
     expect(upcoming.length === 25, `expected 25 upcoming sessions, stored ${upcoming.length}`);
     expect(upcoming.every((session) => startOf(session) < now + 15 * DAY), "upcoming sessions should be within the next 14 days");
+    const timetable = new Set(["07:00", "09:00", "10:00", "10:30", "12:15", "18:00", "18:30", "19:00"]);
+    const offTimetable = sessions.filter((session) => !timetable.has(clockTime(session.startsAt)));
+    expect(offTimetable.length <= 1, `sessions should start at timetable times in the studio, these don't: ${offTimetable.map((session) => clockTime(session.startsAt)).join(", ")}`);
     const sessionById = new Map(sessions.map((session) => [session.id, session]));
     const booked = bookings.filter((booking) => booking.status === "booked");
 

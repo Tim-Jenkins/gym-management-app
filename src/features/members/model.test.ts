@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { studioInTimeZone, setStudioTimeZone } from "@/lib/studio-time-zone-for-tests";
 import {
   currentMembership,
   formatStudioDate,
@@ -17,20 +18,7 @@ import {
   switchPlan,
 } from "./model";
 
-const processTimeZone = process.env["TZ"];
-
-function useStudioTimeZone(zone: string) {
-  process.env["TZ"] = zone;
-}
-
-beforeEach(() => {
-  useStudioTimeZone("UTC");
-});
-
-afterEach(() => {
-  if (processTimeZone === undefined) delete process.env["TZ"];
-  else process.env["TZ"] = processTimeZone;
-});
+studioInTimeZone("UTC");
 
 const ada = {
   id: "6f1c1f2e-8a5b-4c1d-9e2f-0a1b2c3d4e5f",
@@ -175,7 +163,7 @@ describe.each([
   const member = Member.parse({ ...ada, membership: { plan: "monthly", startsOn: "2027-01-01", lastDay: "2027-01-31" } });
 
   beforeEach(() => {
-    useStudioTimeZone(zone);
+    setStudioTimeZone(zone);
   });
 
   it.each(sessions)("covers a session at $local local time: $covered", ({ local, at, covered }) => {
@@ -215,7 +203,7 @@ describe.each([
   },
 ])("a member who joins or buys a pack in a studio in $zone", ({ zone, moments }) => {
   beforeEach(() => {
-    useStudioTimeZone(zone);
+    setStudioTimeZone(zone);
   });
 
   it.each(moments)("at $local local time is shown on the studio's date, $shown", ({ local, at, shown }) => {

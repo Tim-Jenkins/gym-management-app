@@ -21,7 +21,7 @@ The stop gate holds you to this: when `src/` has changed on your branch or in yo
 
 ## Steps, when you need them separately
 
-- **Launch:** `npm run verify -- launch`. Starts `next dev` on a free port with its own data dir (`.verify/runs/<id>/data`) and build dir, so several agents can verify in parallel. Ready means `/api/health` reports this instance's data dir and `/members` has compiled. Prints the run id.
+- **Launch:** `npm run verify -- launch`. Starts `next dev` on a free port with its own data dir (`.verify/runs/<id>/data`) and build dir, so several agents can verify in parallel. The app runs in `STUDIO_TIME_ZONE` from the environment, or `.env.development`'s default (Australia/Melbourne); set it (and `TZ=UTC`) on the command to prove time-zone behaviour, e.g. `TZ=UTC STUDIO_TIME_ZONE=America/Los_Angeles npm run verify -- run membership`. Ready means `/api/health` reports this instance's data dir and `/members` has compiled. Prints the run id.
 - **Doctor:** `npm run verify -- doctor [run-id]`. Read-only. Run it first, and again after any surprise. It fails if the process died or the port is serving a different instance.
 - **Drive:** `npm run verify -- drive <journey> [run-id]`. Keeps the instance's current data, so you can build up state across scratch journeys.
 - **Audit:** `npm run verify -- audit <base>`. Lists journey assertions removed or changed since `<base>`. The verifier runs it.

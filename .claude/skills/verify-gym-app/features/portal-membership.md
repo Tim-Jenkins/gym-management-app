@@ -11,7 +11,7 @@
   - Confirmed: "Your last day is <date>. Cancelled N booking(s)." N is what was actually cancelled, so it can differ from the preview if bookings changed in between. Cancellations and promotion are exactly the staff ones.
   - "Remove last day": no confirmation (it cancels nothing), "Last day removed. Your membership has no end.", field emptied. One form holds every last-day message, so a refusal never lingers after a later change.
   - Refusals (on preview or confirm): "Choose today or a later date.", "The last day can't be before your membership starts on <date>.", "Choose a last day." (empty), "<value> isn't a real date. Choose another."
-- Class packs: each pack (`portal-class-pack`) with `portal-class-pack-left` "<left> of <n> credits left" and "Bought <date>" (the studio's date, the server's `TZ`), oldest first; `portal-class-packs-empty` "No class packs yet." Form "Buy class pack": "Credits" 1 to 50, the staff validation ("Enter the number of credits as a whole number from 1 to 50"); "You bought a pack of N credits." Usable straight away; staff see it in the member's credit balance.
+- Class packs: each pack (`portal-class-pack`) with `portal-class-pack-left` "<left> of <n> credits left" and "Bought <date>" (the studio's date, in `STUDIO_TIME_ZONE`), oldest first; `portal-class-packs-empty` "No class packs yet." Form "Buy class pack": "Credits" 1 to 50, the staff validation ("Enter the number of credits as a whole number from 1 to 50"); "You bought a pack of N credits." Usable straight away; staff see it in the member's credit balance.
 - Nav: "Membership" in `PORTAL_PAGES`.
 
 ## How to get to it (user POV)

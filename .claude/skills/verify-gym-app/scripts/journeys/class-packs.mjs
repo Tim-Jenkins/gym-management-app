@@ -1,13 +1,10 @@
+import { studioToday } from "./lib/studio-clock.mjs";
+
 function expect(condition, message) {
   if (!condition) throw new Error(message);
 }
 
 const CREDITS_ERROR = "Enter the number of credits as a whole number from 1 to 50";
-
-function studioToday() {
-  const date = new Date();
-  return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
 
 function formatDate(isoDate) {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${isoDate}T00:00:00.000Z`));
