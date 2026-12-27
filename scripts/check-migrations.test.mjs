@@ -65,8 +65,8 @@ describe("check-migrations: destructive statements", () => {
   });
 
   const evasions = [
-    ["a backslash-escaped quote in an E'' string", String.raw`ALTER TABLE "members" ADD COLUMN "note" text DEFAULT E'it\'s', DROP COLUMN "email";`, "drop"],
-    ["an E'' string that is only an escaped quote", String.raw`ALTER TABLE "members" ADD COLUMN "note" text DEFAULT E'\'', DROP COLUMN "email";`, "drop"],
+    ["a backslash-escaped quote in an E'' string", String.raw`ALTER TABLE "members" ADD COLUMN "note" text DEFAULT E'it\'s', DROP COLUMN "email";`, "unrecognised"],
+    ["an E'' string that is only an escaped quote", String.raw`ALTER TABLE "members" ADD COLUMN "note" text DEFAULT E'\'', DROP COLUMN "email";`, "unrecognised"],
     ["a $tag$ inside a name", "ALTER TABLE members ADD COLUMN x$y$ text;\nDROP TABLE members;\n-- $y$", "drop"],
     ["a $tag$ inside a name, one statement", "ALTER TABLE members ADD COLUMN x$y$ text, DROP COLUMN email; -- $y$", "drop"],
     ["a $tag$ after a non-ASCII letter in a name", 'ALTER TABLE "members" ADD COLUMN ü$y$ text;\n--> statement-breakpoint\nDROP TABLE "members";\n-- $y$', "drop"],
@@ -75,6 +75,8 @@ describe("check-migrations: destructive statements", () => {
     ["a line comment ended by a bare carriage return", 'ALTER TABLE "members" ADD COLUMN "phone" text; -- add phone\rALTER TABLE "members" DROP COLUMN "email";', "drop"],
     ["a line comment ended by a bare carriage return, one statement", "ALTER TABLE members ADD COLUMN x text DEFAULT 'a' -- c\r, DROP COLUMN email;", "drop"],
     ["a quote inside a dollar quote whose tag is non-ASCII", "ALTER TABLE members ADD COLUMN x text DEFAULT $ü$ ' $ü$; DROP TABLE members; -- '", "drop"],
+    ["an E'' string continued on the next line", "ALTER TABLE members ADD COLUMN x text DEFAULT E'a'\n'\\'', DROP COLUMN email, ADD COLUMN y text DEFAULT E'\\'';", "unrecognised"],
+    ["an E'' string continued after a comment", "ALTER TABLE members ADD COLUMN x text DEFAULT E'a' -- c\n'\\'', DROP COLUMN email, ADD COLUMN y text DEFAULT E'\\'';", "unrecognised"],
     ["a column named like a serial type", 'ALTER TABLE "members" ADD COLUMN serial2 text NOT NULL;', "new NOT NULL"],
     ["a NOT NULL column whose default is NULL", 'ALTER TABLE "members" ADD COLUMN "x" integer NOT NULL DEFAULT NULL;', "new NOT NULL"],
     ["a data-modifying WITH inside an INSERT", "INSERT INTO log (x) VALUES ((WITH d AS (DELETE FROM members RETURNING 1) SELECT 1));", "rewrite data"],
@@ -91,7 +93,7 @@ describe("check-migrations: destructive statements", () => {
   }
 
   it("still reads a real serial column and a real default as filled", () => {
-    const sql = 'ALTER TABLE "members" ADD COLUMN "n" bigserial NOT NULL;\nALTER TABLE "members" ADD COLUMN "y" text DEFAULT E\'it\\\'s\' NOT NULL;';
+    const sql = 'ALTER TABLE "members" ADD COLUMN "n" bigserial NOT NULL;\nALTER TABLE "members" ADD COLUMN "y" text DEFAULT \'it\'\'s\' NOT NULL;';
     const { ok, output } = run(addMigration(sql));
     assert.equal(ok, true, output);
   });

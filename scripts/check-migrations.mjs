@@ -14,7 +14,7 @@ export function splitStatements(sql) {
   let masked = "";
   let line = 1;
   let startLine = 0;
-  let unterminated = false;
+  let unreadable = false;
   let i = 0;
   const emit = (original, mask = original) => {
     if (startLine === 0 && original.trim() !== "") startLine = line + (original.match(/^\s*/)?.[0].split("\n").length ?? 1) - 1;
@@ -23,8 +23,8 @@ export function splitStatements(sql) {
     line += original.split("\n").length - 1;
   };
   const finish = () => {
-    if (text.trim() !== "") statements.push({ line: startLine, text: text.trim().replace(/\s+/g, " "), masked: masked.trim().replace(/\s+/g, " ").toUpperCase(), unterminated });
-    unterminated = false;
+    if (text.trim() !== "") statements.push({ line: startLine, text: text.trim().replace(/\s+/g, " "), masked: masked.trim().replace(/\s+/g, " ").toUpperCase(), unreadable });
+    unreadable = false;
     text = "";
     masked = "";
     startLine = 0;
@@ -49,7 +49,7 @@ export function splitStatements(sql) {
           if (depth === 0) break;
         } else j += 1;
       }
-      if (depth !== 0) unterminated = true;
+      if (depth !== 0) unreadable = true;
       const comment = rest.slice(0, j);
       line += comment.split("\n").length - 1;
       emit(" ");
@@ -59,7 +59,7 @@ export function splitStatements(sql) {
     const dollar = NAME_CHARACTER.test(sql[i - 1] ?? "") ? null : /^\$([A-Za-z_\u0080-\uFFFF][\w\u0080-\uFFFF]*)?\$/.exec(rest);
     if (dollar) {
       const close = rest.indexOf(dollar[0], dollar[0].length);
-      if (close === -1) unterminated = true;
+      if (close === -1) unreadable = true;
       const quoted = close === -1 ? rest : rest.slice(0, close + dollar[0].length);
       emit(quoted, "$$" + "\n".repeat(quoted.split("\n").length - 1) + "$$");
       i += quoted.length;
@@ -68,6 +68,7 @@ export function splitStatements(sql) {
     if (rest[0] === "'" || rest[0] === '"') {
       const quote = rest[0];
       const backslashEscapes = quote === "'" && /[eE]/.test(sql[i - 1] ?? "") && !NAME_CHARACTER.test(sql[i - 2] ?? "");
+      if (backslashEscapes) unreadable = true;
       let j = 1;
       while (j < rest.length) {
         if (backslashEscapes && rest[j] === "\\") j += 2;
@@ -75,7 +76,7 @@ export function splitStatements(sql) {
         else if (rest[j] === quote) break;
         else j += 1;
       }
-      if (j >= rest.length) unterminated = true;
+      if (j >= rest.length) unreadable = true;
       const quoted = rest.slice(0, j + 1);
       emit(quoted, quote + "\n".repeat(quoted.split("\n").length - 1) + quote);
       i += quoted.length;
@@ -132,8 +133,8 @@ function classifyAlterTableAction(action) {
   return destructive("unrecognised", "is not a change this check recognises as additive");
 }
 
-export function classifyStatement(masked, { unterminated = false } = {}) {
-  if (unterminated) return destructive("unrecognised", "has a quote, comment or dollar-quoted body that never closes, so this check can't read it");
+export function classifyStatement(masked, { unreadable = false } = {}) {
+  if (unreadable) return destructive("unrecognised", "has an E'' escape string, or a quote, comment or dollar-quoted body that never closes, so this check can't read it reliably");
   if (/^DELETE\b/.test(masked)) return destructive("delete data", "deletes rows");
   if (/^TRUNCATE\b/.test(masked)) return destructive("delete data", "deletes every row");
   if (/^UPDATE\b/.test(masked)) return destructive("rewrite data", "rewrites existing rows");
