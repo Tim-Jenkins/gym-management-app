@@ -9,7 +9,7 @@ export const MAX_ALLOWLIST_DAYS = 90;
 
 export function criticalAdvisories(report) {
   if (report === null || typeof report !== "object" || typeof report.vulnerabilities !== "object" || report.vulnerabilities === null) {
-    const detail = report?.error?.summary ?? report?.message ?? "no vulnerabilities object";
+    const detail = [report?.error?.code, report?.error?.summary, report?.message].filter(Boolean).join(" ") || "no vulnerabilities object";
     throw new Error(`npm audit did not return a report: ${detail}`);
   }
   const found = new Map();
@@ -40,7 +40,7 @@ export function readAllowlist(entries, today) {
       return;
     }
     const expires = typeof entry.expires === "string" && DATE.test(entry.expires) ? Date.parse(`${entry.expires}T00:00:00Z`) : Number.NaN;
-    if (Number.isNaN(expires)) {
+    if (Number.isNaN(expires) || new Date(expires).toISOString().slice(0, 10) !== entry.expires) {
       problems.push(`${where} needs an "expires" date as YYYY-MM-DD`);
       return;
     }
@@ -84,7 +84,7 @@ export function judge({ report, allowlist, today }) {
 
 function audit() {
   try {
-    return execFileSync("npm", ["audit", "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+    return execFileSync("npm", ["audit", "--json", "--include=dev", "--include=optional", "--include=peer"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
   } catch (error) {
     if (typeof error.stdout === "string" && error.stdout.trim() !== "") return error.stdout;
     throw error;

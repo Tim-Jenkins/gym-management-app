@@ -82,7 +82,7 @@ describe("check-advisories", () => {
   });
 
   it("fails an allowlist entry without an id, a real reason, or an expiry within 90 days", () => {
-    for (const bad of [entry({ id: "minimist" }), entry({ reason: "fine" }), entry({ expires: undefined }), entry({ expires: "31/01/2027" }), entry({ expires: "2099-01-01" })]) {
+    for (const bad of [entry({ id: "minimist" }), entry({ reason: "fine" }), entry({ expires: undefined }), entry({ expires: "31/01/2027" }), entry({ expires: "2027-02-30" }), entry({ expires: "2099-01-01" })]) {
       const { ok } = judge({ report: criticalMinimist, allowlist: [bad], today: TODAY });
       assert.equal(ok, false, JSON.stringify(bad));
     }
@@ -96,7 +96,8 @@ describe("check-advisories", () => {
   });
 
   it("fails when npm audit returns an error instead of a report, so an outage is never a pass", () => {
-    assert.throws(() => judge({ report: { error: { code: "ENOTFOUND", summary: "request to registry failed" } }, allowlist: [], today: TODAY }), /registry failed/);
+    assert.throws(() => judge({ report: { error: { code: "ENOTFOUND", summary: "request to registry failed" } }, allowlist: [], today: TODAY }), /ENOTFOUND request to registry failed/);
+    assert.throws(() => judge({ report: { error: { code: "ENOTFOUND" } }, allowlist: [], today: TODAY }), /did not return a report: ENOTFOUND$/);
   });
 
   it("the command exits non-zero and names the advisory for a saved npm audit report", () => {
