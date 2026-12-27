@@ -1,4 +1,5 @@
 import { daysFromNow, expectServerInStudioTimeZone, studioDate, wallClock } from "./lib/studio-clock.mjs";
+import { addMember } from "./lib/members.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -48,25 +49,6 @@ async function sellPack(page, baseUrl, member, credits) {
   await sell.getByLabel("Credits").fill(String(credits));
   await sell.getByRole("button", { name: "Sell class pack" }).click();
   await sell.getByRole("status").filter({ hasText: "Sold a pack of" }).waitFor();
-}
-
-async function addMember(page, baseUrl, evidence, { name, email, membershipStartsOn, credits }) {
-  await page.goto(`${baseUrl}/members`);
-  const form = page.getByRole("form", { name: "Add member" });
-  await form.getByLabel("Name").fill(name);
-  await form.getByLabel("Email").fill(email);
-  if (membershipStartsOn === undefined) {
-    await form.getByLabel("Membership").selectOption("none");
-  } else {
-    await form.getByLabel("Membership").selectOption("monthly");
-    await form.getByLabel("Start date").fill(membershipStartsOn);
-  }
-  await form.getByRole("button", { name: "Add member" }).click();
-  await form.getByRole("status").filter({ hasText: `Added ${name}.` }).waitFor();
-  const member = evidence.readData("members").find((m) => m.email === email);
-  expect(member !== undefined, `${name} was not stored`);
-  if (credits !== undefined) await sellPack(page, baseUrl, member, credits);
-  return member;
 }
 
 async function scheduleSession(page, baseUrl, evidence, { startsAt, coach, capacity }) {

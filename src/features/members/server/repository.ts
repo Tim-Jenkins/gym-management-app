@@ -21,6 +21,7 @@ const MEMBERS = collection(members, Member, {
     id: member.id,
     name: member.name,
     email: member.email,
+    accountId: member.accountId,
     joinedAt: new Date(member.joinedAt),
     membershipPlan: member.membership?.plan ?? null,
     membershipStartsOn: member.membership?.startsOn ?? null,
@@ -30,6 +31,7 @@ const MEMBERS = collection(members, Member, {
     id: row.id,
     name: row.name,
     email: row.email,
+    accountId: row.accountId,
     joinedAt: row.joinedAt.toISOString(),
     membership: row.membershipPlan === null ? null : { plan: row.membershipPlan, startsOn: row.membershipStartsOn, lastDay: row.membershipLastDay },
   }),
@@ -49,17 +51,45 @@ export async function getMember(id: string): Promise<Member | undefined> {
   return (await store.read(MEMBERS)).find((member) => member.id === id);
 }
 
+export async function getMemberForAccount(accountId: string): Promise<Member | undefined> {
+  return (await store.read(MEMBERS)).find((member) => member.accountId === accountId);
+}
+
+function newMember(input: NewMember, accountId: string | null): Member {
+  return Member.parse({
+    ...input,
+    id: MemberId.parse(crypto.randomUUID()),
+    accountId,
+    joinedAt: new Date().toISOString(),
+  });
+}
+
+export type CreateAccount<T extends { readonly accountId: string }> = () => Promise<
+  ({ readonly ok: true } & T) | { readonly ok: false; readonly reason: "duplicate" }
+>;
+
+export function signUpMember<T extends { readonly accountId: string }>(
+  input: { readonly name: string; readonly email: string },
+  createAccount: CreateAccount<T>,
+): Promise<{ readonly ok: true; readonly member: Member; readonly account: T } | { readonly ok: false; readonly reason: "duplicate" }> {
+  return store.change(async (writer) => {
+    const members = await readMembers(writer);
+    if (members.some((m) => m.email === input.email)) return { ok: false, reason: "duplicate" };
+    const account = await createAccount();
+    if (!account.ok) return account;
+    const member = newMember({ ...input, membership: null }, account.accountId);
+    await writer.write(MEMBERS, [...members, member]);
+    return { ok: true, member, account };
+  });
+}
+
 export function addMember(
   input: NewMember,
 ): Promise<{ readonly ok: true; readonly member: Member } | { readonly ok: false; readonly reason: "duplicate" }> {
   return store.change(async (writer) => {
     const members = await readMembers(writer);
     if (members.some((m) => m.email === input.email)) return { ok: false, reason: "duplicate" };
-    const member = Member.parse({
-      ...input,
-      id: MemberId.parse(crypto.randomUUID()),
-      joinedAt: new Date().toISOString(),
-    });
+    const member = newMember(input, null);
     await writer.write(MEMBERS, [...members, member]);
     return { ok: true, member };
   });

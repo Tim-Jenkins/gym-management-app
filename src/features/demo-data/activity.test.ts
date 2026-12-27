@@ -20,6 +20,7 @@ function loadAt(now: Date): DemoGym {
     id: MemberId.parse(randomUUID()),
     name: input.name,
     email: input.email,
+    accountId: null,
     joinedAt: now.toISOString(),
     membership: input.membership === null ? null : { ...input.membership, lastDay: lastDays.get(input.email) ?? null },
   }));

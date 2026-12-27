@@ -1,4 +1,5 @@
 import { isoDateInDays } from "./lib/studio-clock.mjs";
+import { signUp, startMembershipAsStaff } from "./lib/members.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -16,15 +17,10 @@ export default {
   description: "A member's name in the list opens their page, which shows their membership, start date and whether it is active.",
   covers: ["src/features/members/", "src/app/(staff-portal)/members/"],
   async run({ page, baseUrl, evidence }) {
-    await page.goto(`${baseUrl}/members`);
-    const form = page.getByRole("form", { name: "Add member" });
     const startsOn = isoDateInDays(10);
-    await form.getByLabel("Name").fill("Katherine Johnson");
-    await form.getByLabel("Email").fill("katherine@example.com");
-    await form.getByLabel("Membership").selectOption("annual");
-    await form.getByLabel("Start date").fill(startsOn);
-    await form.getByRole("button", { name: "Add member" }).click();
-    await form.getByRole("status").filter({ hasText: "Added Katherine Johnson." }).waitFor();
+    const katherine = await signUp(page, baseUrl, evidence, { name: "Katherine Johnson", email: "katherine@example.com" });
+    await startMembershipAsStaff(page, baseUrl, katherine, { plan: "annual", startsOn });
+    await page.goto(`${baseUrl}/members`);
 
     await page.getByRole("table", { name: "Members" }).getByRole("link", { name: "Katherine Johnson" }).click();
     const stored = evidence.readData("members").find((m) => m.email === "katherine@example.com");
@@ -42,11 +38,8 @@ export default {
 
     await page.getByRole("link", { name: "All members" }).click();
     await page.waitForURL(`${baseUrl}/members`);
-    await form.getByLabel("Name").fill("Dorothy Vaughan");
-    await form.getByLabel("Email").fill("dorothy@example.com");
-    await form.getByLabel("Membership").selectOption("none");
-    await form.getByRole("button", { name: "Add member" }).click();
-    await form.getByRole("status").filter({ hasText: "Added Dorothy Vaughan." }).waitFor();
+    await signUp(page, baseUrl, evidence, { name: "Dorothy Vaughan", email: "dorothy@example.com" });
+    await page.goto(`${baseUrl}/members`);
     await page.getByRole("table", { name: "Members" }).getByRole("link", { name: "Dorothy Vaughan" }).click();
     await page.getByRole("heading", { level: 1, name: "Dorothy Vaughan" }).waitFor();
     expect((await text(page, "member-membership")) === "No membership", "member page does not say there is no membership");

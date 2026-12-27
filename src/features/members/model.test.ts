@@ -9,7 +9,6 @@ import {
   membershipStatus,
   membershipChangeRefusalMessage,
   parseMembershipStart,
-  parseNewMember,
   setLastDay,
   sortByNewest,
   startMembership,
@@ -25,59 +24,6 @@ const ada = {
   email: "ada@example.com",
   joinedAt: "2026-03-10T15:30:00.000Z",
 };
-
-describe("parseNewMember", () => {
-  it("normalises a member with a membership and its start date", () => {
-    const result = parseNewMember({ name: "  Ada Lovelace ", email: "ADA@Example.com", plan: "annual", startsOn: "2027-01-01" });
-    expect(result).toEqual({
-      ok: true,
-      value: { name: "Ada Lovelace", email: "ada@example.com", membership: { plan: "annual", startsOn: "2027-01-01" } },
-    });
-  });
-
-  it("accepts a member with no membership and ignores the start date", () => {
-    const result = parseNewMember({ name: "Ada", email: "ada@example.com", plan: "none", startsOn: "" });
-    expect(result).toEqual({ ok: true, value: { name: "Ada", email: "ada@example.com", membership: null } });
-  });
-
-  it("asks for a start date when a membership has none", () => {
-    expect(parseNewMember({ name: "Ada", email: "ada@example.com", plan: "monthly", startsOn: "" })).toEqual({
-      ok: false,
-      fieldErrors: { startsOn: "Enter the membership start date" },
-    });
-    expect(parseNewMember({ name: "Ada", email: "ada@example.com", plan: "monthly", startsOn: null }).ok).toBe(false);
-    expect(parseNewMember({ name: "Ada", email: "ada@example.com", plan: "monthly", startsOn: "2027-02-30" }).ok).toBe(false);
-  });
-
-  it("reports one message per invalid field", () => {
-    const result = parseNewMember({ name: "", email: "not-an-email", plan: "weekly", startsOn: "" });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(Object.keys(result.fieldErrors).sort()).toEqual(["email", "name", "plan"]);
-    expect(result.fieldErrors.email).toBe("Enter a valid email address");
-  });
-
-  it("reports a missing start date alongside other invalid fields", () => {
-    const result = parseNewMember({ name: "", email: "ada@example.com", plan: "annual", startsOn: "" });
-    expect(result).toEqual({
-      ok: false,
-      fieldErrors: { name: "Enter the member's name", startsOn: "Enter the membership start date" },
-    });
-  });
-
-  it("accepts a 120-character name and explains why a longer one is rejected", () => {
-    expect(parseNewMember({ name: "A".repeat(120), email: "a@example.com", plan: "none" }).ok).toBe(true);
-    const result = parseNewMember({ name: "A".repeat(121), email: "a@example.com", plan: "none" });
-    expect(result).toEqual({ ok: false, fieldErrors: { name: "Keep the name to 120 characters or fewer" } });
-  });
-
-  it("explains that a name with a NUL character can't be stored, instead of failing", () => {
-    expect(parseNewMember({ name: "Nul\u0000Byte", email: "nul@example.com", plan: "none" })).toEqual({
-      ok: false,
-      fieldErrors: { name: "Remove the hidden character from the name" },
-    });
-  });
-});
 
 describe("hasActiveMembership", () => {
   const member = Member.parse({ ...ada, membership: { plan: "monthly", startsOn: "2027-01-01" } });

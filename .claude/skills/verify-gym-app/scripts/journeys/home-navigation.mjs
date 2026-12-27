@@ -21,7 +21,7 @@ export default {
     await page.goto(baseUrl);
     await doors.getByRole("link", { name: "Member portal" }).click();
     await page.waitForURL(`${baseUrl}/portal`);
-    await page.getByRole("heading", { level: 1, name: "Who are you?" }).waitFor();
+    await page.getByRole("heading", { level: 1, name: "Sign in" }).waitFor();
     expect((await page.getByRole("navigation", { name: "Main" }).count()) === 0, "the member portal shows the staff portal's Main nav");
     await evidence.step("member-portal-door");
 

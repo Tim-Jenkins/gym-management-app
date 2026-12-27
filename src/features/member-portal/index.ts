@@ -5,4 +5,5 @@ export { PortalMembershipPage } from "./MembershipPage";
 export { PortalSchedulePage } from "./SchedulePage";
 export { SignedInShell } from "./SignedInShell";
 export { SignInPage } from "./SignInPage";
+export { SignUpPage } from "./SignUpPage";
 export { currentMember, requireMember } from "./server/signed-in-member";

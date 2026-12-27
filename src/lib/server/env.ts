@@ -7,8 +7,13 @@ const EnvSchema = z.object({
   BUILD_ID: z.string().min(1).default("dev"),
 });
 
+const AuthSecret = z
+  .string("Set BETTER_AUTH_SECRET to a random string of at least 32 characters, e.g. from `openssl rand -base64 32`. `next dev` takes a non-secret default from .env.development.")
+  .min(32, "BETTER_AUTH_SECRET must be at least 32 characters long. Generate one with `openssl rand -base64 32`.");
+
 const StartupEnvSchema = EnvSchema.extend({
   [STUDIO_TIME_ZONE_SETTING]: StudioTimeZone,
+  BETTER_AUTH_SECRET: AuthSecret,
 });
 
 export type Env = {
@@ -24,11 +29,16 @@ export function readEnv(): Env {
   return { databaseUrl: parsed.DATABASE_URL, buildId: parsed.BUILD_ID };
 }
 
+export function readAuthSecret(): string {
+  return AuthSecret.parse(process.env["BETTER_AUTH_SECRET"]);
+}
+
 export function checkEnvAtStartup(): void {
   const parsed = StartupEnvSchema.safeParse({
     DATABASE_URL: process.env["DATABASE_URL"],
     BUILD_ID: process.env["BUILD_ID"],
     [STUDIO_TIME_ZONE_SETTING]: process.env[STUDIO_TIME_ZONE_SETTING],
+    BETTER_AUTH_SECRET: process.env["BETTER_AUTH_SECRET"],
   });
   if (!parsed.success) throw new Error(`The app can't start until its settings are fixed:\n${z.prettifyError(parsed.error)}`);
 }

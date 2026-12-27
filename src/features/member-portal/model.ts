@@ -1,11 +1,11 @@
 import { z } from "zod";
 import type { BookingRefusal, LeaveWaitlistRefusal, MemberPlace, SessionFacts, WaitlistRefusal } from "@/features/bookings";
 import type { ClassPack } from "@/features/class-packs";
-import { MemberId, type MembershipChangeRefusal, type MembershipPlan } from "@/features/members";
-
-export const SIGNED_IN_MEMBER_COOKIE = "portal-member";
+import { MemberEmail, MemberName, type MembershipChangeRefusal, type MembershipPlan } from "@/features/members";
+import { AccountPassword } from "@/lib/account-password";
 
 export const PORTAL_PATH = "/portal";
+export const PORTAL_SIGN_UP_PATH = "/portal/sign-up";
 export const PORTAL_HOME_PATH = "/portal/home";
 export const PORTAL_SCHEDULE_PATH = "/portal/schedule";
 export const PORTAL_BOOKINGS_PATH = "/portal/bookings";
@@ -18,10 +18,41 @@ export const PORTAL_PAGES: readonly { readonly href: string; readonly label: str
   { href: PORTAL_MEMBERSHIP_PATH, label: "Membership" },
 ];
 
-export function signedInMemberId(cookieValue: string | undefined): MemberId | undefined {
-  const parsed = MemberId.safeParse(cookieValue);
-  return parsed.success ? parsed.data : undefined;
+const SignUpFields = z.object({ name: MemberName, email: MemberEmail, password: AccountPassword });
+export type SignUp = z.infer<typeof SignUpFields>;
+export type SignUpFieldErrors = Partial<Record<keyof SignUp, string>>;
+
+export function parseSignUp(input: unknown): { readonly ok: true; readonly value: SignUp } | { readonly ok: false; readonly fieldErrors: SignUpFieldErrors } {
+  const result = SignUpFields.safeParse(input);
+  if (result.success) return { ok: true, value: result.data };
+  const fieldErrors: SignUpFieldErrors = {};
+  for (const issue of result.error.issues) {
+    const field = SignUpFields.keyof().safeParse(issue.path[0]);
+    if (field.success) fieldErrors[field.data] ??= issue.message;
+  }
+  return { ok: false, fieldErrors };
 }
+
+export type SignUpEntered = { readonly name: string; readonly email: string };
+
+export type SignUpResult =
+  | { readonly status: "idle" }
+  | { readonly status: "invalid"; readonly fieldErrors: SignUpFieldErrors; readonly entered: SignUpEntered }
+  | { readonly status: "duplicate"; readonly message: string; readonly entered: SignUpEntered };
+
+export function enteredText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+export function duplicateEmailMessage(email: string): string {
+  return `${email} already has an account. Sign in instead.`;
+}
+
+export type SignInResult = { readonly status: "idle" } | { readonly status: "refused"; readonly message: string; readonly enteredEmail: string };
+
+export const SIGN_IN_REFUSED_MESSAGE = "That email and password don't match an account.";
+
+export const SignInFields = z.object({ email: MemberEmail, password: z.string().min(1) });
 
 function spotsLeftLabel(spotsLeft: number): string {
   return spotsLeft === 1 ? "1 spot left" : `${String(spotsLeft)} spots left`;

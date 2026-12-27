@@ -15,7 +15,7 @@ A person who signed up with the studio and can be booked into sessions. A member
 _Avoid_: Customer, client, user, athlete
 
 **Account**:
-A person's sign-in identity: an email and a password. An account is either a member's or a staff account, never both, and an email belongs to at most one account. A member account is created when they sign up; a staff account is created by existing staff.
+A person's sign-in identity: an email and a password. An account is either a member's or a staff account, never both, and an email belongs to at most one account. A member account is created when they sign up; a staff account is created by existing staff. A member's email is their account's email, and it doesn't change after signing up.
 _Avoid_: User, login, profile
 
 **Setup link**:

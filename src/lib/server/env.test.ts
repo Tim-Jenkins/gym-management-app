@@ -7,6 +7,7 @@ studioInTimeZone("Australia/Melbourne");
 
 beforeEach(() => {
   process.env["DATABASE_URL"] = "postgres://postgres@127.0.0.1:5432/gym";
+  process.env["BETTER_AUTH_SECRET"] = "a-test-secret-that-is-at-least-32-characters";
 });
 
 describe("the settings checked when the app starts", () => {
@@ -32,5 +33,16 @@ describe("the settings checked when the app starts", () => {
     expect(() => {
       checkEnvAtStartup();
     }).toThrow(/DATABASE_URL/);
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["too short to be secret", "short"],
+  ])("stop the app when BETTER_AUTH_SECRET is %s, naming the setting", (_case, value) => {
+    if (value === undefined) Reflect.deleteProperty(process.env, "BETTER_AUTH_SECRET");
+    else process.env["BETTER_AUTH_SECRET"] = value;
+    expect(() => {
+      checkEnvAtStartup();
+    }).toThrow(/BETTER_AUTH_SECRET/);
   });
 });

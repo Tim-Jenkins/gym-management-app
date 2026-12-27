@@ -1,4 +1,5 @@
 import { daysFromNow, studioDate, wallClock } from "./lib/studio-clock.mjs";
+import { addMember, signInAs } from "./lib/members.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -22,31 +23,6 @@ async function addClassType(page, baseUrl) {
   await form.getByLabel("Default capacity").fill("20");
   await form.getByRole("button", { name: "Add class type" }).click();
   await form.getByRole("status").filter({ hasText: "Added Spin." }).waitFor();
-}
-
-async function addMember(page, baseUrl, evidence, { name, email, membershipStartsOn, credits }) {
-  await page.goto(`${baseUrl}/members`);
-  const form = page.getByRole("form", { name: "Add member" });
-  await form.getByLabel("Name").fill(name);
-  await form.getByLabel("Email").fill(email);
-  if (membershipStartsOn === undefined) {
-    await form.getByLabel("Membership").selectOption("none");
-  } else {
-    await form.getByLabel("Membership").selectOption("monthly");
-    await form.getByLabel("Start date").fill(membershipStartsOn);
-  }
-  await form.getByRole("button", { name: "Add member" }).click();
-  await form.getByRole("status").filter({ hasText: `Added ${name}.` }).waitFor();
-  const member = evidence.readData("members").find((m) => m.email === email);
-  expect(member !== undefined, `${name} was not stored`);
-  if (credits !== undefined) {
-    await page.goto(`${baseUrl}/members/${member.id}`);
-    const sell = page.getByRole("form", { name: "Sell class pack" });
-    await sell.getByLabel("Credits").fill(String(credits));
-    await sell.getByRole("button", { name: "Sell class pack" }).click();
-    await sell.getByRole("status").filter({ hasText: "Sold a pack of" }).waitFor();
-  }
-  return member;
 }
 
 async function scheduleSession(page, baseUrl, evidence, { startsAt, coach, capacity }) {
@@ -99,13 +75,6 @@ async function staffRows(page) {
 async function staffWaitlist(page) {
   if ((await page.getByTestId("waitlist-empty").count()) > 0) return [];
   return (await page.getByTestId("waitlist-entry").allTextContents()).map((text) => text.trim());
-}
-
-async function signIn(page, baseUrl, name) {
-  await page.goto(`${baseUrl}/portal`);
-  await page.getByRole("form", { name: "Who are you?" }).getByRole("button", { name }).click();
-  await page.waitForURL(`${baseUrl}/portal/home`);
-  await page.getByText(`Signed in as ${name}`).waitFor();
 }
 
 async function openSchedule(page, baseUrl) {
@@ -182,7 +151,7 @@ export default {
 
     const staff = await page.context().newPage();
     await page.setViewportSize(PHONE);
-    await signIn(page, baseUrl, "Ada Lovelace");
+    await signInAs(page, baseUrl, evidence, "Ada Lovelace");
     const soon = await scheduleSession(staff, baseUrl, evidence, { startsAt: nextMinuteAtLeast(50), coach: "Sam", capacity: 5 });
     const soonTab = await page.context().newPage();
     await soonTab.setViewportSize(PHONE);
@@ -231,7 +200,7 @@ export default {
     expect(JSON.stringify(kimRowsAfterAda) === JSON.stringify([["Ada Lovelace", "Membership", "Booked"]]), `staff portal shows ${JSON.stringify(kimRowsAfterAda)} for Kim's session`);
     evidence.note("staff portal bookings on Kim's session after Ada booked in the portal", kimRowsAfterAda);
 
-    await signIn(page, baseUrl, "Grace Hopper");
+    await signInAs(page, baseUrl, evidence, "Grace Hopper");
     await openSchedule(page, baseUrl);
     await expectCard(page, "Kim", { availability: "1 spot left", yourPlace: undefined, offer: "Book" });
     await card(page, "Kim").locator("form").evaluate((form, memberId) => {
@@ -291,7 +260,7 @@ export default {
     const balance = (await staff.getByTestId("credit-balance").textContent())?.trim();
     expect(balance === "0 credits", `Grace has ${JSON.stringify(balance)} after three credit bookings from 3 credits`);
 
-    await signIn(page, baseUrl, "Nell Ward");
+    await signInAs(page, baseUrl, evidence, "Nell Ward");
     await openSchedule(page, baseUrl);
     await choose(page, "Ivy", "Book");
     await expectMessage(page, "Ivy", "alert", "You have no active membership and no credits left, so you can't book.");
@@ -321,7 +290,7 @@ export default {
     await end.getByRole("button", { name: "End membership", exact: true }).click();
     await staff.getByRole("form", { name: "Move last day", exact: true }).getByRole("status").filter({ hasText: "Last day set to" }).waitFor({ timeout: 10_000 });
     expect(evidence.readData("members").find((m) => m.id === lee.id)?.membership?.lastDay === lastDay, "Lee's last day was not stored");
-    await signIn(page, baseUrl, "Lee Park");
+    await signInAs(page, baseUrl, evidence, "Lee Park");
     await openSchedule(page, baseUrl);
     await choose(page, "Ivy", "Book");
     await expectMessage(page, "Ivy", "status", "You're booked in on your membership.");

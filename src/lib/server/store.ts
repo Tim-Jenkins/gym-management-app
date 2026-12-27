@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { asc, eq, getTableName, inArray, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { z } from "zod";
-import { database, type Queryable, type Transaction } from "./database";
+import { database, type Database, type Queryable, type Transaction } from "./database";
 
 type StoredTable = PgTable & { readonly id: PgColumn; readonly seq: PgColumn };
 
@@ -80,6 +80,17 @@ function inTransaction<R>(run: (tx: Transaction) => Promise<R>): Promise<R> {
   const running = runningTransaction.getStore();
   if (running !== undefined) return run(running);
   return database().transaction((tx) => runningTransaction.run(tx, () => run(tx)));
+}
+
+export function databaseJoiningChanges(): Database {
+  const db = database();
+  return new Proxy(db, {
+    get(target, key) {
+      if (key === "transaction") return inTransaction;
+      const value: unknown = Reflect.get(target, key);
+      return value;
+    },
+  });
 }
 
 async function lockForChange(tx: Transaction, tables: readonly string[]): Promise<void> {

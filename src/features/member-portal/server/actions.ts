@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   BookingId,
@@ -18,11 +17,11 @@ import {
   formatDate,
   getMember,
   type Member,
-  MemberId,
   type MembershipChangeRefusal,
   parseMembershipDate,
   parseMembershipPlan,
   parseMembershipStart,
+  signUpMember,
   startMemberMembership,
   switchMemberPlan,
 } from "@/features/members";
@@ -45,7 +44,13 @@ import {
   PORTAL_MEMBERSHIP_PATH,
   PORTAL_PATH,
   PORTAL_SCHEDULE_PATH,
-  SIGNED_IN_MEMBER_COOKIE,
+  duplicateEmailMessage,
+  enteredText,
+  parseSignUp,
+  SIGN_IN_REFUSED_MESSAGE,
+  SignInFields,
+  type SignInResult,
+  type SignUpResult,
   ScheduleChoice,
   type ScheduleChoiceOutcome,
   type ScheduleChoiceResult,
@@ -58,18 +63,31 @@ import {
   type WaitlistLeaveOutcome,
   waitlistLeaveResult,
 } from "../model";
+import { createAccount, keepAccountCookies, signInToAccount, signOutOfAccount } from "@/lib/server/auth";
 import { requireMember } from "./signed-in-member";
 
-export async function signIn(form: FormData): Promise<void> {
-  const id = MemberId.safeParse(form.get("memberId"));
-  const member = id.success ? await getMember(id.data) : undefined;
-  if (member === undefined) redirect(PORTAL_PATH);
-  (await cookies()).set(SIGNED_IN_MEMBER_COOKIE, member.id, { path: PORTAL_PATH, httpOnly: true, sameSite: "lax" });
+export async function signUp(_previous: SignUpResult, form: FormData): Promise<SignUpResult> {
+  const entered = { name: enteredText(form.get("name")), email: enteredText(form.get("email")) };
+  const parsed = parseSignUp({ name: form.get("name"), email: form.get("email"), password: form.get("password") });
+  if (!parsed.ok) return { status: "invalid", fieldErrors: parsed.fieldErrors, entered };
+  const { name, email } = parsed.value;
+  const result = await signUpMember({ name, email }, () => createAccount(parsed.value));
+  if (!result.ok) return { status: "duplicate", message: duplicateEmailMessage(email), entered };
+  await keepAccountCookies(result.account.cookies);
+  revalidatePath("/members");
+  redirect(PORTAL_HOME_PATH);
+}
+
+export async function signIn(_previous: SignInResult, form: FormData): Promise<SignInResult> {
+  const fields = SignInFields.safeParse({ email: form.get("email"), password: form.get("password") });
+  if (!fields.success || !(await signInToAccount(fields.data.email, fields.data.password))) {
+    return { status: "refused", message: SIGN_IN_REFUSED_MESSAGE, enteredEmail: enteredText(form.get("email")) };
+  }
   redirect(PORTAL_HOME_PATH);
 }
 
 export async function signOut(): Promise<void> {
-  (await cookies()).delete({ name: SIGNED_IN_MEMBER_COOKIE, path: PORTAL_PATH });
+  await signOutOfAccount();
   redirect(PORTAL_PATH);
 }
 

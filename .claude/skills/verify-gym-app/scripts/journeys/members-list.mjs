@@ -1,4 +1,5 @@
 import { isoDateInDays } from "./lib/studio-clock.mjs";
+import { signUp, startMembershipAsStaff } from "./lib/members.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -16,18 +17,14 @@ async function cellsOf(row) {
   };
 }
 
-async function addMember(page, { name, email, plan, startsOn }) {
-  const form = page.getByRole("form", { name: "Add member" });
-  await form.getByLabel("Name").fill(name);
-  await form.getByLabel("Email").fill(email);
-  await form.getByLabel("Membership").selectOption(plan);
-  if (startsOn !== undefined) await form.getByLabel("Start date").fill(startsOn);
-  await form.getByRole("button", { name: "Add member" }).click();
-  await form.getByRole("status").filter({ hasText: `Added ${name}.` }).waitFor();
+async function addMember(page, baseUrl, evidence, { name, email, plan, startsOn }) {
+  const member = await signUp(page, baseUrl, evidence, { name, email });
+  if (plan !== "none") await startMembershipAsStaff(page, baseUrl, member, { plan, startsOn });
+  await page.goto(`${baseUrl}/members`);
 }
 
 export default {
-  description: "Empty state and no count on a fresh gym; new members list newest first, counted, with membership, start date and status, and survive a reload.",
+  description: "Empty state and no count on a fresh gym; members who sign up in the portal list newest first, counted, with membership, start date and status, and survive a reload.",
   covers: ["src/features/members/", "src/app/(staff-portal)/members/"],
   async run({ page, baseUrl, evidence }) {
     await page.goto(`${baseUrl}/members`);
@@ -36,12 +33,12 @@ export default {
     expect((await page.getByTestId("members-count").count()) === 0, "member count shown on an empty gym");
     await evidence.step("empty-state");
 
-    await addMember(page, { name: "First Member", email: "first@example.com", plan: "monthly" });
+    await addMember(page, baseUrl, evidence, { name: "First Member", email: "first@example.com", plan: "monthly" });
     await page.getByTestId("members-count").waitFor();
     const one = (await page.getByTestId("members-count").textContent())?.trim();
     expect(one === "1 member", `expected member count "1 member", got ${JSON.stringify(one)}`);
     await evidence.step("one-member-counted");
-    await addMember(page, { name: "Second Member", email: "second@example.com", plan: "annual", startsOn: "2020-01-01" });
+    await addMember(page, baseUrl, evidence, { name: "Second Member", email: "second@example.com", plan: "annual", startsOn: isoDateInDays(0) });
     await page.reload();
 
     const rows = page.getByTestId("member-row");
@@ -68,13 +65,13 @@ export default {
     );
     const secondCells = await cellsOf(rows.filter({ hasText: "second@example.com" }));
     expect(
-      JSON.stringify(secondCells) === JSON.stringify({ membership: "Annual", startDate: "1 Jan 2020", status: "Active" }),
-      `a membership that started in the past should be active: ${JSON.stringify(secondCells)}`,
+      JSON.stringify(secondCells) === JSON.stringify({ membership: "Annual", startDate: formatDate(today), status: "Active" }),
+      `an annual membership staff start today should be active: ${JSON.stringify(secondCells)}`,
     );
 
     const tomorrow = isoDateInDays(1);
-    await addMember(page, { name: "Future Member", email: "future@example.com", plan: "monthly", startsOn: tomorrow });
-    await addMember(page, { name: "Pack Member", email: "pack@example.com", plan: "none" });
+    await addMember(page, baseUrl, evidence, { name: "Future Member", email: "future@example.com", plan: "monthly", startsOn: tomorrow });
+    await addMember(page, baseUrl, evidence, { name: "Pack Member", email: "pack@example.com", plan: "none" });
     await page.reload();
     await rows.nth(3).waitFor();
     const futureCells = await cellsOf(rows.filter({ hasText: "future@example.com" }));
