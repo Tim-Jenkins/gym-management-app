@@ -1,4 +1,4 @@
-import { clockTime, daysFromNow, expectServerInStudioTimeZone, wallClock } from "./lib/studio-clock.mjs";
+import { clockTime, daysFromNow, expectServerInStudioTimeZone, studioDate, wallClock } from "./lib/studio-clock.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -142,7 +142,7 @@ export default {
     await page.reload();
     cells = await rowCells(page);
     const soonEnd = new Date(soonStart.getTime() + 45 * 60_000);
-    const soonEndShown = soonEnd.toDateString() === soonStart.toDateString() ? cells[0][2] === clockTime(soonEnd) : cells[0][2].endsWith(`, ${clockTime(soonEnd)}`) && cells[0][2] !== clockTime(soonEnd);
+    const soonEndShown = studioDate(soonEnd) === studioDate(soonStart) ? cells[0][2] === clockTime(soonEnd) : cells[0][2].endsWith(`, ${clockTime(soonEnd)}`) && cells[0][2] !== clockTime(soonEnd);
     expect(cells[0][3] === "Cy" && soonEndShown, `soon session should be first, ending ${soonEnd.toString()}: ${JSON.stringify(cells)}`);
     await page.getByTestId("session-row").filter({ hasText: "Cy" }).getByRole("link", { name: "Edit" }).click();
     await page.getByRole("heading", { level: 1, name: "Edit session" }).waitFor();
