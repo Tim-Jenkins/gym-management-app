@@ -13,6 +13,7 @@ export function splitStatements(sql) {
   let masked = "";
   let line = 1;
   let startLine = 0;
+  let unterminated = false;
   let i = 0;
   const emit = (original, mask = original) => {
     if (startLine === 0 && original.trim() !== "") startLine = line + (original.match(/^\s*/)?.[0].split("\n").length ?? 1) - 1;
@@ -21,7 +22,8 @@ export function splitStatements(sql) {
     line += original.split("\n").length - 1;
   };
   const finish = () => {
-    if (text.trim() !== "") statements.push({ line: startLine, text: text.trim().replace(/\s+/g, " "), masked: masked.trim().replace(/\s+/g, " ").toUpperCase() });
+    if (text.trim() !== "") statements.push({ line: startLine, text: text.trim().replace(/\s+/g, " "), masked: masked.trim().replace(/\s+/g, " ").toUpperCase(), unterminated });
+    unterminated = false;
     text = "";
     masked = "";
     startLine = 0;
@@ -46,15 +48,17 @@ export function splitStatements(sql) {
           if (depth === 0) break;
         } else j += 1;
       }
+      if (depth !== 0) unterminated = true;
       const comment = rest.slice(0, j);
       line += comment.split("\n").length - 1;
       emit(" ");
       i += j;
       continue;
     }
-    const dollar = /^\$([A-Za-z_]\w*)?\$/.exec(rest);
+    const dollar = /[\w$]/.test(sql[i - 1] ?? "") ? null : /^\$([A-Za-z_]\w*)?\$/.exec(rest);
     if (dollar) {
       const close = rest.indexOf(dollar[0], dollar[0].length);
+      if (close === -1) unterminated = true;
       const quoted = close === -1 ? rest : rest.slice(0, close + dollar[0].length);
       emit(quoted, "$$" + "\n".repeat(quoted.split("\n").length - 1) + "$$");
       i += quoted.length;
@@ -62,12 +66,15 @@ export function splitStatements(sql) {
     }
     if (rest[0] === "'" || rest[0] === '"') {
       const quote = rest[0];
+      const backslashEscapes = quote === "'" && /(^|[^\w$])[eE]$/.test(sql.slice(Math.max(0, i - 2), i));
       let j = 1;
       while (j < rest.length) {
-        if (rest[j] === quote && rest[j + 1] === quote) j += 2;
+        if (backslashEscapes && rest[j] === "\\") j += 2;
+        else if (rest[j] === quote && rest[j + 1] === quote) j += 2;
         else if (rest[j] === quote) break;
         else j += 1;
       }
+      if (j >= rest.length) unterminated = true;
       const quoted = rest.slice(0, j + 1);
       emit(quoted, quote + "\n".repeat(quoted.split("\n").length - 1) + quote);
       i += quoted.length;
@@ -109,7 +116,8 @@ function classifyAlterTableAction(action) {
   if (/^ADD\s+(CONSTRAINT|PRIMARY\s+KEY|UNIQUE|CHECK|FOREIGN\s+KEY|EXCLUDE)\b/.test(action)) return ADDITIVE;
   if (/^ADD\b/.test(action)) {
     const notNull = /\bNOT\s+NULL\b|\bPRIMARY\s+KEY\b/.test(action);
-    const filled = /\bDEFAULT\b|\bGENERATED\b|\b(SMALL|BIG)?SERIAL\d?\b/.test(action);
+    const serial = new RegExp(String.raw`^ADD\s+(?:COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?|(?!COLUMN\b))${NAME}\s+(SMALL|BIG)?SERIAL[248]?\b`).test(action);
+    const filled = serial || /\bDEFAULT\s+(?!NULL\b)/.test(action) || /\bGENERATED\b/.test(action);
     return notNull && !filled ? destructive("new NOT NULL", "adds a NOT NULL column without a default, which fails on a table that has rows") : ADDITIVE;
   }
   const column = new RegExp(String.raw`^ALTER\s+(?:COLUMN\s+)?${NAME}\s+(.*)$`).exec(action);
@@ -123,11 +131,15 @@ function classifyAlterTableAction(action) {
   return destructive("unrecognised", "is not a change this check recognises as additive");
 }
 
-export function classifyStatement(masked) {
+export function classifyStatement(masked, { unterminated = false } = {}) {
+  if (unterminated) return destructive("unrecognised", "has a quote, comment or dollar-quoted body that never closes, so this check can't read it");
   if (/^DELETE\b/.test(masked)) return destructive("delete data", "deletes rows");
   if (/^TRUNCATE\b/.test(masked)) return destructive("delete data", "deletes every row");
   if (/^UPDATE\b/.test(masked)) return destructive("rewrite data", "rewrites existing rows");
   if (/^DROP\b/.test(masked)) return destructive("drop", "drops a database object");
+  if (/^(CREATE|INSERT)\b/.test(masked) && /\b(DELETE|UPDATE|TRUNCATE|MERGE)\b/.test(masked.replace(/\bON\s+(DELETE|UPDATE)\b/g, ""))) {
+    return destructive("rewrite data", "contains a statement that deletes or rewrites rows");
+  }
   if (/^ALTER\b/.test(masked) && /\bRENAME\b/.test(masked)) return destructive("rename", "renames a database object, which breaks the app version still running");
   if (/^CREATE\s+(UNIQUE\s+)?INDEX\b/.test(masked)) return ADDITIVE;
   if (/^CREATE\s+((UNLOGGED|TEMP|TEMPORARY)\s+)?(TABLE|SCHEMA|SEQUENCE|TYPE|VIEW|MATERIALIZED\s+VIEW|EXTENSION)\b/.test(masked)) return ADDITIVE;
@@ -214,7 +226,7 @@ export function judge({ changes, labels }) {
   for (const change of changes) {
     if (change.status !== "A" || !MIGRATION.test(change.path)) continue;
     const statements = splitStatements(change.after ?? "");
-    const destructiveHere = statements.map((statement) => ({ statement, finding: classifyStatement(statement.masked) })).filter(({ finding }) => finding.destructive);
+    const destructiveHere = statements.map((statement) => ({ statement, finding: classifyStatement(statement.masked, statement) })).filter(({ finding }) => finding.destructive);
     if (destructiveHere.length === 0) lines.push(`${change.path}: additive (${statements.length} statements)`);
     for (const { statement, finding } of destructiveHere) {
       findings.push(finding);

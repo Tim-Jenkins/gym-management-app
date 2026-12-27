@@ -64,6 +64,32 @@ describe("check-migrations: destructive statements", () => {
     assert.equal(run(addMigration(sql)).ok, true);
   });
 
+  const evasions = [
+    ["a backslash-escaped quote in an E'' string", String.raw`ALTER TABLE "members" ADD COLUMN "note" text DEFAULT E'it\'s', DROP COLUMN "email";`, "drop"],
+    ["an E'' string that is only an escaped quote", String.raw`ALTER TABLE "members" ADD COLUMN "note" text DEFAULT E'\'', DROP COLUMN "email";`, "drop"],
+    ["a $tag$ inside a name", "ALTER TABLE members ADD COLUMN x$y$ text;\nDROP TABLE members;\n-- $y$", "drop"],
+    ["a $tag$ inside a name, one statement", "ALTER TABLE members ADD COLUMN x$y$ text, DROP COLUMN email; -- $y$", "drop"],
+    ["a column named like a serial type", 'ALTER TABLE "members" ADD COLUMN serial2 text NOT NULL;', "new NOT NULL"],
+    ["a NOT NULL column whose default is NULL", 'ALTER TABLE "members" ADD COLUMN "x" integer NOT NULL DEFAULT NULL;', "new NOT NULL"],
+    ["a data-modifying WITH inside an INSERT", "INSERT INTO log (x) VALUES ((WITH d AS (DELETE FROM members RETURNING 1) SELECT 1));", "rewrite data"],
+    ["a quote that never closes", "ALTER TABLE \"members\" ADD COLUMN \"x\" text DEFAULT 'oops; DROP TABLE \"members\";", "unrecognised"],
+    ["a dollar-quoted body that never closes", 'ALTER TABLE "members" ADD COLUMN "x" text DEFAULT $a$ ; DROP TABLE "members";', "unrecognised"],
+    ["a block comment that never closes", 'ALTER TABLE "members" ADD COLUMN "x" text /* ; DROP TABLE "members";', "unrecognised"],
+  ];
+  for (const [name, sql, kind] of evasions) {
+    it(`still finds the destructive change behind ${name}`, () => {
+      const { ok, output } = run(addMigration(sql));
+      assert.equal(ok, false, output);
+      assert.match(output, new RegExp(`: ${kind}:`));
+    });
+  }
+
+  it("still reads a real serial column and a real default as filled", () => {
+    const sql = 'ALTER TABLE "members" ADD COLUMN "n" bigserial NOT NULL;\nALTER TABLE "members" ADD COLUMN "y" text DEFAULT E\'it\\\'s\' NOT NULL;';
+    const { ok, output } = run(addMigration(sql));
+    assert.equal(ok, true, output);
+  });
+
   it("treats other labels as no approval", () => {
     assert.equal(run(addMigration('DROP TABLE "waitlist";'), ["gate-change"]).ok, false);
   });
