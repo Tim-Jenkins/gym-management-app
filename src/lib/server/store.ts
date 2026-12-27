@@ -87,8 +87,10 @@ export function databaseJoiningChanges(): Database {
   return new Proxy(db, {
     get(target, key) {
       if (key === "transaction") return inTransaction;
-      const value: unknown = Reflect.get(target, key);
-      return value;
+      const owner = runningTransaction.getStore() ?? target;
+      const value: unknown = Reflect.get(owner, key);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]): unknown => Reflect.apply(value, owner, args);
     },
   });
 }

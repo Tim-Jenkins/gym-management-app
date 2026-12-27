@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import { getMember } from "@/features/members";
 import { parseNewClassPack, type SellClassPackResult } from "../model";
 import { sellClassPack } from "./repository";
+import { requireStaff } from "@/features/staff";
 
 export async function submitClassPackSale(memberId: string, _previous: SellClassPackResult, form: FormData): Promise<SellClassPackResult> {
+  await requireStaff();
   const parsed = parseNewClassPack({ credits: form.get("credits") });
   if (!parsed.ok) return { status: "invalid", fieldErrors: parsed.fieldErrors };
   const member = await getMember(memberId);

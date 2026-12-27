@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { DemoDataSection } from "@/features/demo-data";
+import { requireStaff } from "@/features/staff";
 
 export const dynamic = "force-dynamic";
 
-export default function HomePage() {
+export default async function HomePage() {
+  await requireStaff();
   return (
     <main>
       <h1>Gym Management</h1>

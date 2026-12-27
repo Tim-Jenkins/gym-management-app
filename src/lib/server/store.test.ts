@@ -4,7 +4,7 @@ import { bigint, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { database } from "./database";
-import { collection, createStore, ForeignCollectionError, type Writer, WriteOutsideChangeError, WriteWithoutReadError } from "./store";
+import { collection, createStore, databaseJoiningChanges, ForeignCollectionError, type Writer, WriteOutsideChangeError, WriteWithoutReadError } from "./store";
 import { setUpTestDatabase } from "./test-database";
 
 setUpTestDatabase();
@@ -163,6 +163,16 @@ describe("a store's changes", () => {
     });
     await expect(failed).rejects.toThrow("disk full");
     expect(await storedNames()).toEqual([]);
+    expect(await other.read(OTHER)).toEqual([]);
+  });
+
+  it("keep nothing written through databaseJoiningChanges() outside transaction() when the change fails", async () => {
+    const other = createStore([OTHER]);
+    const failed = createStore([NAMES]).change(async () => {
+      await databaseJoiningChanges().insert(otherTable).values(named("Ben"));
+      throw new Error("disk full");
+    });
+    await expect(failed).rejects.toThrow("disk full");
     expect(await other.read(OTHER)).toEqual([]);
   });
 });

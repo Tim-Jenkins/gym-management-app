@@ -8,3 +8,4 @@ input, select, button { font: inherit; padding: 6px 8px; }
 table { border-collapse: collapse; width: 100%; }
 th, td { border-bottom: 1px solid #ddd; padding: 8px; text-align: left; }
 .waitlist { list-style: none; padding: 0; }
+.staff-account { display: flex; gap: 12px; align-items: center; max-width: none; margin-bottom: 24px; }

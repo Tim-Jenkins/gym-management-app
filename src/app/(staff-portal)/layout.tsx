@@ -10,15 +10,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { readonly children: ReactNode }) {
   return (
     <html lang="en">
-      <body>
-        <nav aria-label="Main">
-          <a href="/">Home</a>
-          <a href="/members">Members</a>
-          <a href="/class-types">Class types</a>
-          <a href="/sessions">Sessions</a>
-        </nav>
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
