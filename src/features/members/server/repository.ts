@@ -1,5 +1,6 @@
 import "server-only";
-import { collection, createStore, type Writer } from "@/lib/server/json-store";
+import { members } from "@/lib/server/schema";
+import { collection, createStore, type Writer } from "@/lib/server/store";
 import {
   Member,
   MemberId,
@@ -11,12 +12,28 @@ import {
   setLastDay,
   sortByNewest,
   startMembership,
-  StoredMember,
   switchPlan,
   studioDate,
 } from "../model";
 
-const MEMBERS = collection("members", StoredMember);
+const MEMBERS = collection(members, Member, {
+  toRow: (member: Member) => ({
+    id: member.id,
+    name: member.name,
+    email: member.email,
+    joinedAt: new Date(member.joinedAt),
+    membershipPlan: member.membership?.plan ?? null,
+    membershipStartsOn: member.membership?.startsOn ?? null,
+    membershipLastDay: member.membership?.lastDay ?? null,
+  }),
+  fromRow: (row) => ({
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    joinedAt: row.joinedAt.toISOString(),
+    membership: row.membershipPlan === null ? null : { plan: row.membershipPlan, startsOn: row.membershipStartsOn, lastDay: row.membershipLastDay },
+  }),
+});
 
 const store = createStore([MEMBERS]);
 

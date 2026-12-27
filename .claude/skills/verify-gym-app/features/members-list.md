@@ -14,7 +14,7 @@ The table of the gym's members on `/members`, newest first.
 Main nav, then Members.
 
 ## Driving it with Playwright
-Journey `members-list`: checks the empty state and no count when the data dir is empty, adds a member with the default start date (today) and checks "1 member", adds a second with a 2020 start, reloads, and checks the newest is first with the right plan labels and "2 members" shows above the table. Then checks both are "Active" (today is the boundary), adds a member starting tomorrow ("Starts <date>") and one with no membership, and checks their cells, that all four joined today (local date) and stored data.
+Journey `members-list`: checks the empty state and no count when the gym is empty, adds a member with the default start date (today) and checks "1 member", adds a second with a 2020 start, reloads, and checks the newest is first with the right plan labels and "2 members" shows above the table. Then checks both are "Active" (today is the boundary), adds a member starting tomorrow ("Starts <date>") and one with no membership, and checks their cells, that all four joined today (local date) and stored data.
 
 ## Gotchas
 - Relies on `run` giving each journey an empty gym. Driven with `drive` on an instance that already has members, it fails at the empty-state step.

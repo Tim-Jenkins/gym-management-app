@@ -1,9 +1,23 @@
 import "server-only";
 import type { ClassType } from "@/features/class-types";
-import { collection, createStore, type Writer } from "@/lib/server/json-store";
+import { sessions } from "@/lib/server/schema";
+import { collection, createStore, type Writer } from "@/lib/server/store";
 import { cancelSessionAt, type EditContext, type EditSessionResult, editSession, type NewSession, Session, type SessionChangesInput, SessionId, sortByStart } from "../model";
 
-const SESSIONS = collection("sessions", Session);
+const SESSIONS = collection(sessions, Session, {
+  toRow: (session: Session) => ({
+    ...session,
+    startsAt: new Date(session.startsAt),
+    createdAt: new Date(session.createdAt),
+    cancelledAt: session.cancelledAt === null ? null : new Date(session.cancelledAt),
+  }),
+  fromRow: (row) => ({
+    ...row,
+    startsAt: row.startsAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+    cancelledAt: row.cancelledAt?.toISOString() ?? null,
+  }),
+});
 
 const store = createStore([SESSIONS]);
 

@@ -11,7 +11,12 @@ function positiveWholeNumber(message: string) {
 }
 
 export const NewClassType = z.object({
-  name: z.string().trim().min(1, "Enter the class type's name").max(60, "Keep the name to 60 characters or fewer"),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter the class type's name")
+    .max(60, "Keep the name to 60 characters or fewer")
+    .refine((name) => !name.includes("\u0000"), "Remove the hidden character from the name"),
   defaultDurationMinutes: positiveWholeNumber("Enter the duration as a whole number of minutes above zero"),
   defaultCapacity: positiveWholeNumber("Enter the capacity as a whole number of places above zero"),
 });

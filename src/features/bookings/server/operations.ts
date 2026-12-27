@@ -37,7 +37,7 @@ import {
   waitlistRefusal,
   withdraw,
 } from "../model";
-import type { Writer } from "@/lib/server/json-store";
+import type { Writer } from "@/lib/server/store";
 import { changeBookings, listBookings, readBookings, readWaitlist, writeBookings, writeWaitlist } from "./repository";
 
 function sessionFacts(session: Session) {
@@ -79,12 +79,7 @@ export function bookMember(
       bookedAt: now.toISOString(),
       cancelledAt: null,
     });
-    try {
-      await writeBookings(writer, [...bookings, booking]);
-    } catch (error) {
-      if (entitlement.kind === "credit") await returnCredit(entitlement.packId);
-      throw error;
-    }
+    await writeBookings(writer, [...bookings, booking]);
     return { ok: true, booking };
   });
 }
@@ -105,14 +100,8 @@ async function promoteWaiting(writer: Writer, session: Session, bookings: readon
     claim: (memberId) => claimEntitlement(memberId, sessionStart),
   });
   if (result.left.length === 0) return [];
-  try {
-    await writeWaitlist(writer, result.waitlist);
-    await writeBookings(writer, result.bookings);
-  } catch (error) {
-    for (const booking of result.promoted) if (booking.entitlement.kind === "credit") await returnCredit(booking.entitlement.packId);
-    await writeWaitlist(writer, waitlist);
-    throw error;
-  }
+  await writeWaitlist(writer, result.waitlist);
+  await writeBookings(writer, result.bookings);
   return result.promoted;
 }
 

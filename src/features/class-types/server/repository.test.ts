@@ -1,23 +1,9 @@
 import "server-only";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setUpTestDatabase } from "@/lib/server/test-database";
+import { describe, expect, it } from "vitest";
 import { addClassType, listClassTypes } from "./repository";
 
-let dataDir = "";
-const previousDataDir = process.env["DATA_DIR"];
-
-beforeEach(async () => {
-  dataDir = await mkdtemp(path.join(tmpdir(), "class-types-repository-"));
-  process.env["DATA_DIR"] = dataDir;
-});
-
-afterEach(async () => {
-  if (previousDataDir === undefined) delete process.env["DATA_DIR"];
-  else process.env["DATA_DIR"] = previousDataDir;
-  await rm(dataDir, { recursive: true, force: true });
-});
+setUpTestDatabase();
 
 function add(name: string) {
   return addClassType({ name, defaultDurationMinutes: 45, defaultCapacity: 20 });

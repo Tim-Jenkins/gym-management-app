@@ -1,9 +1,32 @@
 import "server-only";
-import { collection, createStore, type Writer } from "@/lib/server/json-store";
+import { bookings, waitlist } from "@/lib/server/schema";
+import { collection, createStore, type Writer } from "@/lib/server/store";
 import { Booking, WaitlistEntry } from "../model";
 
-const BOOKINGS = collection("bookings", Booking);
-const WAITLIST = collection("waitlist", WaitlistEntry);
+const BOOKINGS = collection(bookings, Booking, {
+  toRow: ({ entitlement, ...booking }: Booking) => ({
+    ...booking,
+    entitlement: entitlement.kind,
+    classPackId: entitlement.kind === "credit" ? entitlement.packId : null,
+    bookedAt: new Date(booking.bookedAt),
+    cancelledAt: booking.cancelledAt === null ? null : new Date(booking.cancelledAt),
+  }),
+  fromRow: ({ classPackId, ...row }) => ({
+    ...row,
+    entitlement: classPackId === null ? { kind: row.entitlement } : { kind: row.entitlement, packId: classPackId },
+    bookedAt: row.bookedAt.toISOString(),
+    cancelledAt: row.cancelledAt?.toISOString() ?? null,
+  }),
+});
+
+const WAITLIST = collection(waitlist, WaitlistEntry, {
+  toRow: (entry: WaitlistEntry) => ({
+    ...entry,
+    joinedAt: new Date(entry.joinedAt),
+    leftAt: entry.leftAt === null ? null : new Date(entry.leftAt),
+  }),
+  fromRow: (row) => ({ ...row, joinedAt: row.joinedAt.toISOString(), leftAt: row.leftAt?.toISOString() ?? null }),
+});
 
 const store = createStore([BOOKINGS, WAITLIST]);
 

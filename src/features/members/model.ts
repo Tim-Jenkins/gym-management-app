@@ -19,7 +19,12 @@ export type Membership = z.infer<typeof Membership>;
 const MembershipChoice = z.enum(["none", ...MembershipPlan.options], "Choose a membership");
 
 const NewMemberFields = z.object({
-  name: z.string().trim().min(1, "Enter the member's name").max(120, "Keep the name to 120 characters or fewer"),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter the member's name")
+    .max(120, "Keep the name to 120 characters or fewer")
+    .refine((name) => !name.includes("\u0000"), "Remove the hidden character from the name"),
   email: z.email("Enter a valid email address").trim().toLowerCase(),
   plan: MembershipChoice,
   startsOn: z.unknown().optional(),
@@ -44,21 +49,6 @@ export const Member = z.object({
   membership: Membership.nullable(),
 });
 export type Member = z.infer<typeof Member>;
-
-const MemberStoredBeforeStartDates = z
-  .object({
-    id: MemberId,
-    name: z.string(),
-    email: z.string(),
-    joinedAt: z.iso.datetime(),
-    plan: MembershipPlan,
-  })
-  .transform(({ plan, ...member }): Member => ({
-    ...member,
-    membership: { plan, startsOn: studioDate(new Date(member.joinedAt)), lastDay: null },
-  }));
-
-export const StoredMember = z.union([Member, MemberStoredBeforeStartDates]);
 
 export type AddMemberResult =
   | { readonly status: "idle" }

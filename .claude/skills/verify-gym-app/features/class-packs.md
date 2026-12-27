@@ -18,4 +18,4 @@ Journey `class-packs`: adds a member with no membership, opens their page, check
 ## Gotchas
 - The section is composed in the route (`src/app/(staff-portal)/members/[id]/page.tsx`), not inside `MemberPage`, so `members` doesn't depend on `class-packs`. It renders after `<main>`.
 - Packs never expire yet.
-- Spending and refunding run one at a time inside the server process (a promise queue in the repository); that is enough for the single-process JSON store, not for several servers sharing a data dir.
+- Spending and refunding are store changes: each is a transaction that locks `class_packs`, so they run one at a time across servers. Spending a credit for a booking joins the booking's transaction, so a failed booking never keeps the spent credit.

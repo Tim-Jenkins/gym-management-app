@@ -23,7 +23,12 @@ function positiveWholeNumber(message: string) {
   );
 }
 
-const coachName = z.string({ error: "Enter the coach's name" }).trim().min(1, "Enter the coach's name").max(60, "Keep the coach's name to 60 characters or fewer");
+const coachName = z
+  .string({ error: "Enter the coach's name" })
+  .trim()
+  .min(1, "Enter the coach's name")
+  .max(60, "Keep the coach's name to 60 characters or fewer")
+  .refine((name) => !name.includes("\u0000"), "Remove the hidden character from the coach's name");
 
 function absentAsUndefined<T extends z.ZodType>(schema: T) {
   return z.preprocess((value) => (value === null ? undefined : value), schema.optional());

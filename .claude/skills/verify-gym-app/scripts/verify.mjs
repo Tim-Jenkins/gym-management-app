@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createDatabase, emptyAllTables, freePort, migrate, startPostgres, stopPostgres } from "../../../../scripts/database.mjs";
 import { JOURNEYS_DIR, journeyNames, validateJourney } from "./coverage.mjs";
 
 const SKILL_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -11,6 +11,7 @@ const ROOT = path.resolve(SKILL_DIR, "../../..");
 const VERIFY_DIR = path.join(ROOT, ".verify");
 const RUNS_DIR = path.join(VERIFY_DIR, "runs");
 const EVIDENCE_DIR = path.join(VERIFY_DIR, "evidence");
+const READ_COLLECTION = path.join(path.dirname(fileURLToPath(import.meta.url)), "read-collection.mjs");
 const READY_TIMEOUT_MS = 120_000;
 const STOP_TIMEOUT_MS = 10_000;
 
@@ -33,18 +34,6 @@ function log(message) {
 function fail(message) {
   process.stderr.write(`verify: ${message}\n`);
   process.exit(1);
-}
-
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.unref();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
 }
 
 function stamp() {
@@ -96,25 +85,37 @@ async function health(instance) {
 async function launch() {
   const runId = `${stamp()}-${process.pid}`;
   const runDir = path.join(RUNS_DIR, runId);
-  const dataDir = path.join(runDir, "data");
-  mkdirSync(dataDir, { recursive: true });
+  const databaseDir = path.join(runDir, "postgres");
+  mkdirSync(runDir, { recursive: true });
   const port = await freePort();
+  const databasePort = await freePort();
   const instance = {
     runId,
     port,
     url: `http://127.0.0.1:${port}`,
-    dataDir,
+    databaseDir,
+    databaseUrl: undefined,
     buildId: `verify-${runId}`,
     log: path.join(runDir, "server.log"),
     startedAt: new Date().toISOString(),
   };
+  writeFileSync(instancePath(runId), JSON.stringify(instance, null, 2));
+  try {
+    const database = await startPostgres({ dir: databaseDir, port: databasePort, throwaway: true });
+    await createDatabase(database.url("postgres"), "gym");
+    instance.databaseUrl = database.url("gym");
+    await migrate(instance.databaseUrl);
+  } catch (error) {
+    await cleanup(runId);
+    fail(`could not start this instance's Postgres (${error.message}). Log: ${path.join(databaseDir, "server.log")}`);
+  }
   const child = spawn("npx", ["next", "dev", "--port", String(port), "--hostname", "127.0.0.1"], {
     cwd: ROOT,
     detached: true,
     stdio: ["ignore", openSync(instance.log, "a"), openSync(instance.log, "a")],
     env: {
       ...process.env,
-      DATA_DIR: dataDir,
+      DATABASE_URL: instance.databaseUrl,
       BUILD_ID: instance.buildId,
       NEXT_DIST_DIR: path.relative(ROOT, path.join(runDir, "next")),
       NEXT_TELEMETRY_DISABLED: "1",
@@ -128,12 +129,12 @@ async function launch() {
     if (!isAlive(child.pid)) fail(`server exited during startup. Log: ${instance.log}`);
     try {
       const body = await health(instance);
-      if (body.ok === true && body.dataDir === dataDir) {
+      if (body.ok === true && body.buildId === instance.buildId) {
         const page = await fetch(`${instance.url}/members`, { signal: AbortSignal.timeout(60_000) });
         if (!page.ok) throw new Error(`/members returned HTTP ${page.status}`);
         untouchTsconfig();
         child.unref();
-        log(`launched ${runId} at ${instance.url} (data: ${path.relative(ROOT, dataDir)})`);
+        log(`launched ${runId} at ${instance.url} (database: ${instance.databaseUrl})`);
         return instance;
       }
     } catch {
@@ -150,8 +151,7 @@ async function doctor(runId) {
   if (!isAlive(instance.pid)) problems.push(`process ${instance.pid} is not running`);
   try {
     const body = await health(instance);
-    if (body.ok !== true) problems.push("health check did not report ok");
-    if (body.dataDir !== instance.dataDir) problems.push(`port ${instance.port} is serving another instance (data dir ${body.dataDir})`);
+    if (body.ok !== true) problems.push(`health check did not report ok (database: ${body.database})`);
     if (body.buildId !== instance.buildId) problems.push(`port ${instance.port} is serving build ${body.buildId}, not ${instance.buildId}`);
   } catch (error) {
     problems.push(`health check failed: ${error.message}`);
@@ -215,8 +215,7 @@ async function drive(name, runId) {
       steps.push({ label, screenshot: file });
     },
     readData(collection) {
-      const file = path.join(instance.dataDir, `${collection}.json`);
-      return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+      return JSON.parse(execFileSync(process.execPath, [READ_COLLECTION, instance.databaseUrl, collection], { encoding: "utf8" }));
     },
     note(label, value) {
       steps.push({ label, value });
@@ -266,8 +265,9 @@ async function cleanup(target) {
   for (const id of ids) {
     const file = instancePath(id);
     if (existsSync(file)) {
-      const { pid } = JSON.parse(readFileSync(file, "utf8"));
+      const { pid, databaseDir } = JSON.parse(readFileSync(file, "utf8"));
       if (pid) await stopGroup(pid);
+      if (databaseDir) await stopPostgres(databaseDir);
     }
     rmSync(path.join(RUNS_DIR, id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     log(`cleaned up ${id}`);
@@ -289,8 +289,7 @@ function pruneEvidence() {
 }
 
 function resetData(instance) {
-  rmSync(instance.dataDir, { recursive: true, force: true });
-  mkdirSync(instance.dataDir, { recursive: true });
+  return emptyAllTables(instance.databaseUrl);
 }
 
 const ASSERTION = /\b(expect|waitFor|waitForURL|throw|toBe|toEqual)\b/;
@@ -333,7 +332,7 @@ async function run(names) {
     const healthy = await doctor(instance.runId);
     if (!healthy) log("instance unhealthy before driving; see the log above.");
     for (const name of healthy ? selected : []) {
-      resetData(instance);
+      await resetData(instance);
       const passed = await drive(name, instance.runId);
       results.push({ name, passed });
       if (!passed && !(await doctor(instance.runId))) {

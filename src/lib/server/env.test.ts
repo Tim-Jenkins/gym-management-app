@@ -1,9 +1,13 @@
 import "server-only";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { studioInTimeZone } from "@/lib/studio-time-zone-for-tests";
 import { checkEnvAtStartup } from "./env";
 
 studioInTimeZone("Australia/Melbourne");
+
+beforeEach(() => {
+  process.env["DATABASE_URL"] = "postgres://postgres@127.0.0.1:5432/gym";
+});
 
 describe("the settings checked when the app starts", () => {
   it("accept an IANA studio time zone", () => {
@@ -21,5 +25,12 @@ describe("the settings checked when the app starts", () => {
     expect(() => {
       checkEnvAtStartup();
     }).toThrow(/STUDIO_TIME_ZONE/);
+  });
+
+  it("stop the app when DATABASE_URL is missing, naming the setting", () => {
+    Reflect.deleteProperty(process.env, "DATABASE_URL");
+    expect(() => {
+      checkEnvAtStartup();
+    }).toThrow(/DATABASE_URL/);
   });
 });

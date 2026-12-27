@@ -10,6 +10,7 @@ export default defineConfig({
   },
   test: {
     include: ["src/**/*.test.ts"],
+    globalSetup: ["./scripts/test-database-server.mjs"],
     environment: "node",
   },
 });

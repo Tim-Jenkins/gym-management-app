@@ -13,7 +13,6 @@ import {
   setLastDay,
   sortByNewest,
   startMembership,
-  StoredMember,
   studioDate,
   switchPlan,
 } from "./model";
@@ -71,29 +70,12 @@ describe("parseNewMember", () => {
     const result = parseNewMember({ name: "A".repeat(121), email: "a@example.com", plan: "none" });
     expect(result).toEqual({ ok: false, fieldErrors: { name: "Keep the name to 120 characters or fewer" } });
   });
-});
 
-describe("StoredMember", () => {
-  it("loads a member stored before start dates as active from the day they joined", () => {
-    const member = StoredMember.parse({ ...ada, plan: "monthly" });
-    expect(member.membership).toEqual({ plan: "monthly", startsOn: "2026-03-10", lastDay: null });
-    expect(hasActiveMembership(member, new Date("2026-03-09T23:59:59.999Z"))).toBe(false);
-    expect(hasActiveMembership(member, new Date("2026-03-10T00:00:00.000Z"))).toBe(true);
-  });
-
-  it("loads a membership stored before last days as having none", () => {
-    const stored = { ...ada, membership: { plan: "annual", startsOn: "2027-01-01" } };
-    expect(StoredMember.parse(stored).membership).toEqual({ plan: "annual", startsOn: "2027-01-01", lastDay: null });
-  });
-
-  it("loads members with and without a membership unchanged", () => {
-    const withMembership = { ...ada, membership: { plan: "annual", startsOn: "2027-01-01", lastDay: "2027-06-30" } };
-    expect(StoredMember.parse(withMembership)).toEqual(withMembership);
-    expect(StoredMember.parse({ ...ada, membership: null })).toEqual({ ...ada, membership: null });
-  });
-
-  it("rejects a record with neither a membership field nor a legacy plan", () => {
-    expect(StoredMember.safeParse(ada).success).toBe(false);
+  it("explains that a name with a NUL character can't be stored, instead of failing", () => {
+    expect(parseNewMember({ name: "Nul\u0000Byte", email: "nul@example.com", plan: "none" })).toEqual({
+      ok: false,
+      fieldErrors: { name: "Remove the hidden character from the name" },
+    });
   });
 });
 
