@@ -22,6 +22,13 @@ describe("parseNewClassType", () => {
     });
   });
 
+  it("explains that a name with a NUL character can't be stored, instead of failing", () => {
+    expect(parseNewClassType({ name: "Sp\u0000in", defaultDurationMinutes: "45", defaultCapacity: "20" })).toEqual({
+      ok: false,
+      fieldErrors: { name: "Remove the hidden character from the name" },
+    });
+  });
+
   it("reports one message per invalid field", () => {
     expect(parseNewClassType({ name: "   ", defaultDurationMinutes: "0", defaultCapacity: "2.5" })).toEqual({
       ok: false,

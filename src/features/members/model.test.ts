@@ -70,6 +70,13 @@ describe("parseNewMember", () => {
     const result = parseNewMember({ name: "A".repeat(121), email: "a@example.com", plan: "none" });
     expect(result).toEqual({ ok: false, fieldErrors: { name: "Keep the name to 120 characters or fewer" } });
   });
+
+  it("explains that a name with a NUL character can't be stored, instead of failing", () => {
+    expect(parseNewMember({ name: "Nul\u0000Byte", email: "nul@example.com", plan: "none" })).toEqual({
+      ok: false,
+      fieldErrors: { name: "Remove the hidden character from the name" },
+    });
+  });
 });
 
 describe("hasActiveMembership", () => {

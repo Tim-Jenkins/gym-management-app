@@ -44,6 +44,11 @@ describe("parseNewSession", () => {
     });
   });
 
+  it("explains that a coach's name with a NUL character can't be stored, instead of failing", () => {
+    const result = parseNewSession({ classTypeId: CLASS_TYPE_ID, startsAt: "2026-12-20T18:00", coach: "A\u0000na", capacity: "12" }, now);
+    expect(result).toEqual({ ok: false, fieldErrors: { coach: "Remove the hidden character from the coach's name" } });
+  });
+
   it("reports one message per missing field", () => {
     expect(parseNewSession({ classTypeId: "", startsAt: "", coach: "  ", capacity: "" }, now)).toEqual({
       ok: false,

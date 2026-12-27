@@ -37,4 +37,14 @@ describe("sessions changed at the same moment", () => {
     expect(stored.map((session) => session.coach).sort()).toEqual(["Ben", "Cy", "Dee", "Eve"]);
     expect(stored.find((session) => session.id === first.id)?.capacity).toBe(12);
   });
+
+  it("keeps an edit to one field made while another edit to the same session is saved", async () => {
+    const first = await schedule("Ana");
+    await Promise.all([
+      saveSessionChanges(first.id, { coach: "Dee" }, NO_BOOKINGS),
+      saveSessionChanges(first.id, { coach: "Ana", capacity: "12" }, NO_BOOKINGS),
+      saveSessionChanges(first.id, { coach: "Dee" }, NO_BOOKINGS),
+    ]);
+    expect((await listSessions()).find((session) => session.id === first.id)?.capacity).toBe(12);
+  });
 });
