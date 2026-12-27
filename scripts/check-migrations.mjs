@@ -5,6 +5,7 @@ export const APPROVAL_LABEL = "destructive-migration";
 const JOURNAL = "drizzle/meta/_journal.json";
 const MIGRATION = /^drizzle\/([^/]+)\.sql$/;
 const SNAPSHOT = /^drizzle\/meta\/[^/]+_snapshot\.json$/;
+const NAME_CHARACTER = /[\w$\u0080-\uFFFF]/;
 const NAME = String.raw`(?:"[^"]*"|[\w$]+)(?:\.(?:"[^"]*"|[\w$]+))*`;
 
 export function splitStatements(sql) {
@@ -55,7 +56,7 @@ export function splitStatements(sql) {
       i += j;
       continue;
     }
-    const dollar = /[\w$]/.test(sql[i - 1] ?? "") ? null : /^\$([A-Za-z_]\w*)?\$/.exec(rest);
+    const dollar = NAME_CHARACTER.test(sql[i - 1] ?? "") ? null : /^\$([A-Za-z_]\w*)?\$/.exec(rest);
     if (dollar) {
       const close = rest.indexOf(dollar[0], dollar[0].length);
       if (close === -1) unterminated = true;
@@ -66,7 +67,7 @@ export function splitStatements(sql) {
     }
     if (rest[0] === "'" || rest[0] === '"') {
       const quote = rest[0];
-      const backslashEscapes = quote === "'" && /(^|[^\w$])[eE]$/.test(sql.slice(Math.max(0, i - 2), i));
+      const backslashEscapes = quote === "'" && /[eE]/.test(sql[i - 1] ?? "") && !NAME_CHARACTER.test(sql[i - 2] ?? "");
       let j = 1;
       while (j < rest.length) {
         if (backslashEscapes && rest[j] === "\\") j += 2;
@@ -117,7 +118,7 @@ function classifyAlterTableAction(action) {
   if (/^ADD\b/.test(action)) {
     const notNull = /\bNOT\s+NULL\b|\bPRIMARY\s+KEY\b/.test(action);
     const serial = new RegExp(String.raw`^ADD\s+(?:COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?|(?!COLUMN\b))${NAME}\s+(SMALL|BIG)?SERIAL[248]?\b`).test(action);
-    const filled = serial || /\bDEFAULT\s+(?!NULL\b)/.test(action) || /\bGENERATED\b/.test(action);
+    const filled = serial || /\bDEFAULT\s+(?![(\s]*NULL\b)/.test(action) || /\bGENERATED\b/.test(action);
     return notNull && !filled ? destructive("new NOT NULL", "adds a NOT NULL column without a default, which fails on a table that has rows") : ADDITIVE;
   }
   const column = new RegExp(String.raw`^ALTER\s+(?:COLUMN\s+)?${NAME}\s+(.*)$`).exec(action);
