@@ -145,7 +145,7 @@ export function classifyStatement(masked, { unreadable = false } = {}) {
   if (/^ALTER\b/.test(masked) && /\bRENAME\b/.test(masked)) return destructive("rename", "renames a database object, which breaks the app version still running");
   if (/^CREATE\s+(UNIQUE\s+)?INDEX\b/.test(masked)) return ADDITIVE;
   if (/^CREATE\s+((UNLOGGED|TEMP|TEMPORARY)\s+)?(TABLE|SCHEMA|SEQUENCE|TYPE|VIEW|MATERIALIZED\s+VIEW|EXTENSION)\b/.test(masked)) return ADDITIVE;
-  if (/^ALTER\s+TYPE\b.*\bADD\s+VALUE\b/.test(masked)) return ADDITIVE;
+  if (new RegExp(String.raw`^ALTER\s+TYPE\s+${NAME}\s+ADD\s+VALUE\s+(IF\s+NOT\s+EXISTS\s+)?''(\s+(BEFORE|AFTER)\s+'')?$`).test(masked)) return ADDITIVE;
   if (/^COMMENT\s+ON\b/.test(masked)) return ADDITIVE;
   if (/^INSERT\b/.test(masked)) return /\bON\s+CONFLICT\b.*\bDO\s+UPDATE\b/.test(masked) ? destructive("rewrite data", "rewrites existing rows on conflict") : ADDITIVE;
   const table = new RegExp(String.raw`^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?${NAME}\s*\*?\s+(.*)$`).exec(masked);

@@ -77,6 +77,7 @@ describe("check-migrations: destructive statements", () => {
     ["a quote inside a dollar quote whose tag is non-ASCII", "ALTER TABLE members ADD COLUMN x text DEFAULT $ü$ ' $ü$; DROP TABLE members; -- '", "drop"],
     ["an E'' string continued on the next line", "ALTER TABLE members ADD COLUMN x text DEFAULT E'a'\n'\\'', DROP COLUMN email, ADD COLUMN y text DEFAULT E'\\'';", "unrecognised"],
     ["an E'' string continued after a comment", "ALTER TABLE members ADD COLUMN x text DEFAULT E'a' -- c\n'\\'', DROP COLUMN email, ADD COLUMN y text DEFAULT E'\\'';", "unrecognised"],
+    ["the words ADD VALUE in another ALTER TYPE action", "ALTER TYPE address ADD ATTRIBUTE add value CASCADE, DROP ATTRIBUTE street CASCADE;", "unrecognised"],
     ["a column named like a serial type", 'ALTER TABLE "members" ADD COLUMN serial2 text NOT NULL;', "new NOT NULL"],
     ["a NOT NULL column whose default is NULL", 'ALTER TABLE "members" ADD COLUMN "x" integer NOT NULL DEFAULT NULL;', "new NOT NULL"],
     ["a data-modifying WITH inside an INSERT", "INSERT INTO log (x) VALUES ((WITH d AS (DELETE FROM members RETURNING 1) SELECT 1));", "rewrite data"],
@@ -104,7 +105,7 @@ describe("check-migrations: destructive statements", () => {
 });
 
 describe("check-migrations: additive migrations", () => {
-  it("passes a new table, a nullable column, a NOT NULL column with a default, an index, a foreign key and a seed row", () => {
+  it("passes a new table, a nullable column, a NOT NULL column with a default, an index, a foreign key, an enum value and a seed row", () => {
     const sql = [
       'CREATE TABLE "notes" ("id" uuid PRIMARY KEY NOT NULL, "body" text NOT NULL);',
       'ALTER TABLE "members" ADD COLUMN "phone" text;',
@@ -112,11 +113,12 @@ describe("check-migrations: additive migrations", () => {
       'CREATE UNIQUE INDEX "members_email_idx" ON "members" USING btree ("email");',
       'ALTER TABLE "notes" ADD CONSTRAINT "notes_fk" FOREIGN KEY ("id") REFERENCES "public"."members"("id") ON DELETE no action ON UPDATE no action;',
       'ALTER TABLE "members" ALTER COLUMN "email" DROP NOT NULL;',
+      "ALTER TYPE \"public\".\"status\" ADD VALUE IF NOT EXISTS 'paused' BEFORE 'ended';",
       "INSERT INTO \"notes\" (\"id\", \"body\") VALUES ('00000000-0000-0000-0000-000000000000', 'hello');",
     ].join("\n--> statement-breakpoint\n");
     const { ok, output } = run(addMigration(sql));
     assert.equal(ok, true, output);
-    assert.match(output, /drizzle\/0001_next\.sql: additive \(7 statements\)/);
+    assert.match(output, /drizzle\/0001_next\.sql: additive \(8 statements\)/);
   });
 
   it("passes the repo's real initial migration as additive", () => {
