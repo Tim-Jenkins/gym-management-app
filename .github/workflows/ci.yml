@@ -15,6 +15,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Take the advisory check from main, not from the PR
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: |
+          git fetch -q --depth=1 origin "${BASE_REF}"
+          git show "origin/${BASE_REF}:scripts/check-advisories.mjs" > "$RUNNER_TEMP/check-advisories.mjs" || cp scripts/check-advisories.mjs "$RUNNER_TEMP/check-advisories.mjs"
+      - name: No known critical dependency advisories, except accepted ones in scripts/audit-allowlist.json
+        run: node "$RUNNER_TEMP/check-advisories.mjs" scripts/audit-allowlist.json
       - run: npm run check
       - run: npm run build
 

@@ -69,6 +69,7 @@ Each rule is enforced by a check, not by this file. If a rule here has no enforc
 | A PR merges only with green CI on a head that is up to date with `main` | GitHub ruleset on `main` (required checks, branches up to date), merged with `gh pr merge --auto` |
 | A PR merges only after the verifier passed on that head, or on an earlier head where `main` has since touched none of the PR's files | `verdict` status from `.github/workflows/verdict.yml` running `scripts/check-verdict.mjs` (from `main`) over comments by repo members whose first line is `VERDICT: <PASS|ISSUES|BLOCKED> on <40-character sha>` (the verifier posts its own report). A pass on an earlier head counts only if main has since touched none of the PR's files and the PR's own diff is unchanged. Required once the operator adds `verdict` to the `main` ruleset. A verdict comment can be forged; the check stops forgetting, not lying. |
 | Gate changes merge only with the operator's `gate-change` label | CI `gates` job |
+| No dependency with a known critical advisory, unless it is accepted in `scripts/audit-allowlist.json` with its GHSA id, a reason and an expiry at most 90 days out (expired entries fail; the allowlist is a gate, so accepting one needs the operator's label) | CI `check` job runs `scripts/check-advisories.mjs` from `main` over `npm audit --json` |
 | Commits and pushes are checked early | `.githooks/pre-commit` (`npm run check`), `.githooks/pre-push` (`verify run all`); CI reruns both, so skipping them gains nothing |
 
 ## Judgment calls (no check can enforce these)
