@@ -1,6 +1,6 @@
 import "server-only";
 import { setUpTestDatabase } from "@/lib/server/test-database";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { addClassType } from "@/features/class-types";
 import { addMember, getMember, type Member } from "@/features/members";
 import { addSession, type Session } from "@/features/sessions";
@@ -14,23 +14,12 @@ import {
   membershipBookingDates,
   previewMembershipLastDay,
 } from "./operations";
+import { parseWallClock } from "@/lib/studio-time";
+import { studioInTimeZone, setStudioTimeZone } from "@/lib/studio-time-zone-for-tests";
 import { listBookings, listWaitlist } from "./repository";
 
 setUpTestDatabase();
-const processTimeZone = process.env["TZ"];
-
-function useStudioTimeZone(zone: string) {
-  process.env["TZ"] = zone;
-}
-
-beforeEach(() => {
-  useStudioTimeZone("UTC");
-});
-
-afterEach(() => {
-  if (processTimeZone === undefined) delete process.env["TZ"];
-  else process.env["TZ"] = processTimeZone;
-});
+studioInTimeZone("UTC");
 
 const NOW = new Date("2030-03-01T20:00:00.000Z");
 const LAST_DAY = "2030-03-02";
@@ -139,15 +128,22 @@ describe("ending a membership", () => {
   });
 });
 
+function studioWallClock(month: number, day: number, hour: number, minute: number): Date {
+  const twoDigits = (value: number) => String(value).padStart(2, "0");
+  const at = parseWallClock(`2030-${twoDigits(month)}-${twoDigits(day)}T${twoDigits(hour)}:${twoDigits(minute)}`);
+  if (at === undefined) throw new Error("not a wall-clock time in the studio");
+  return at;
+}
+
 describe.each(["Australia/Melbourne", "America/Los_Angeles", "UTC"])("a membership in a studio in %s", (zone) => {
   beforeEach(() => {
-    useStudioTimeZone(zone);
+    setStudioTimeZone(zone);
   });
 
   async function localSession(month: number, day: number, hour: number, minute: number): Promise<Session> {
     const added = await addClassType({ name: "Spin", defaultDurationMinutes: 45, defaultCapacity: 20 });
     const classType = added.ok ? added.classType : added.existing;
-    return addSession({ classTypeId: classType.id, startsAt: new Date(2030, month - 1, day, hour, minute), coach: "Rae", capacity: 5 }, classType);
+    return addSession({ classTypeId: classType.id, startsAt: studioWallClock(month, day, hour, minute), coach: "Rae", capacity: 5 }, classType);
   }
 
   it("pays only for sessions from the first minute of the start date in the studio", async () => {

@@ -6,6 +6,9 @@ import { listClassTypes } from "@/features/class-types";
 import { addMember, listMembers } from "@/features/members";
 import { listSessions } from "@/features/sessions";
 import { loadDemoDataIntoEmptyGym } from "./load";
+import { studioInTimeZone } from "@/lib/studio-time-zone-for-tests";
+
+studioInTimeZone("UTC");
 
 setUpTestDatabase();
 

@@ -1,8 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { studioDate } from "@/features/members";
+import { parseWallClock, toWallClock } from "@/lib/studio-time";
 import { demoClassTypes, demoLastDays, demoMembers, demoSessionSoon, demoSessions, isEmptyGym } from "./model";
+import { studioInTimeZone, setStudioTimeZone } from "@/lib/studio-time-zone-for-tests";
 
-const now = new Date(2026, 11, 16, 9, 30);
+studioInTimeZone("UTC");
+
+const now = new Date(Date.UTC(2026, 11, 16, 9, 30));
 
 describe("demoMembers", () => {
   it("gives every member a unique email at the reserved example.com domain", () => {
@@ -28,7 +32,7 @@ describe("demoSessions", () => {
     expect(sessions.length).toBeGreaterThanOrEqual(20);
     expect(sessions.every((session) => session.startsAt > now)).toBe(true);
     const lastStart = Math.max(...sessions.map((session) => session.startsAt.getTime()));
-    expect(lastStart).toBeLessThanOrEqual(new Date(2026, 11, 31).getTime());
+    expect(lastStart).toBeLessThanOrEqual(new Date(Date.UTC(2026, 11, 31)).getTime());
   });
 
   it("only uses demo class types", () => {
@@ -37,19 +41,19 @@ describe("demoSessions", () => {
   });
 
   it("starts tomorrow even late at night", () => {
-    const lateNight = new Date(2026, 11, 16, 23, 59);
+    const lateNight = new Date(Date.UTC(2026, 11, 16, 23, 59));
     const first = demoSessions(lateNight)[0];
-    expect(first?.startsAt.getDate()).toBe(17);
+    expect(first && studioDate(first.startsAt)).toBe("2026-12-17");
   });
 });
 
 describe("demoSessionSoon", () => {
   it("starts on a quarter hour between two hours and two and a quarter hours after the load, inside the 12-hour cutoff", () => {
-    for (const loadedAt of [now, new Date(2026, 11, 16, 23, 59), new Date(2026, 11, 16, 0, 0)]) {
+    for (const loadedAt of [now, new Date(Date.UTC(2026, 11, 16, 23, 59)), new Date(Date.UTC(2026, 11, 16, 0, 0))]) {
       const lead = demoSessionSoon(loadedAt).startsAt.getTime() - loadedAt.getTime();
       expect(lead).toBeGreaterThanOrEqual(2 * 3_600_000);
       expect(lead).toBeLessThanOrEqual(2.25 * 3_600_000);
-      expect(demoSessionSoon(loadedAt).startsAt.getMinutes() % 15).toBe(0);
+      expect(Number(toWallClock(demoSessionSoon(loadedAt).startsAt).slice(-2)) % 15).toBe(0);
     }
   });
 });
@@ -61,13 +65,6 @@ describe("isEmptyGym", () => {
     expect(isEmptyGym({ members: 0, classTypes: 1, sessions: 0 })).toBe(false);
     expect(isEmptyGym({ members: 0, classTypes: 0, sessions: 1 })).toBe(false);
   });
-});
-
-const processTimeZone = process.env["TZ"];
-
-afterEach(() => {
-  if (processTimeZone === undefined) delete process.env["TZ"];
-  else process.env["TZ"] = processTimeZone;
 });
 
 function calendarDaysFrom(date: string, days: number): string {
@@ -95,7 +92,7 @@ describe.each([
   { zone: "America/Los_Angeles", clocksChange: ["2026-11-01", "2027-03-14"] },
 ])("demo dates loaded in a studio in $zone around a daylight-saving change", ({ zone, clocksChange }) => {
   beforeEach(() => {
-    process.env["TZ"] = zone;
+    setStudioTimeZone(zone);
   });
 
   const loads = clocksChange.flatMap((changeDay) =>
@@ -103,7 +100,7 @@ describe.each([
   );
 
   it.each(loads)("are whole calendar days from $today when loaded at $time", ({ today, time }) => {
-    const now = new Date(`${today}T${time}:00`);
+    const now = parseWallClock(`${today}T${time}`) ?? new Date(Number.NaN);
     expect(studioDate(now)).toBe(today);
     const startsOn = Object.fromEntries(demoMembers(now).map((member) => [member.name, member.membership?.startsOn ?? null]));
     expect(startsOn).toEqual(
@@ -115,7 +112,7 @@ describe.each([
 
 describe("Ben Hartley's last day in Melbourne", () => {
   beforeEach(() => {
-    process.env["TZ"] = "Australia/Melbourne";
+    setStudioTimeZone("Australia/Melbourne");
   });
 
   it("is a week after a load at 00:30 the day before the clocks go back, though that week is 169 hours long", () => {

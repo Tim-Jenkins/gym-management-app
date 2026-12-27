@@ -3,6 +3,7 @@ import { type ClassPack, ClassPackId } from "@/features/class-packs";
 import type { ClassType, NewClassType } from "@/features/class-types";
 import { hasActiveMembership, type Member, type NewMember, studioDate } from "@/features/members";
 import { type Session, SessionId } from "@/features/sessions";
+import { addCalendarDays, parseWallClock, weekdayOf } from "@/lib/studio-time";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -87,12 +88,16 @@ const weeklyTimetable: readonly WeeklySlot[] = [
   { weekday: 0, hour: 10, minute: 0, classTypeName: "Pilates", coach: "Jo Turner" },
 ];
 
+function twoDigits(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
 function emailFor(name: string): string {
   return `${name.toLowerCase().replace(/[^a-z]+/g, ".")}@example.com`;
 }
 
 function studioDateInDays(now: Date, days: number): string {
-  return studioDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+  return addCalendarDays(studioDate(now), days);
 }
 
 export function demoMembers(now: Date): NewMember[] {
@@ -119,13 +124,10 @@ export function demoSessionSoon(now: Date): DemoSession {
 function timetableSessions(now: Date, firstDay: number, lastDay: number): DemoSession[] {
   const sessions: DemoSession[] = [];
   for (let offset = firstDay; offset <= lastDay; offset += 1) {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-    for (const slot of weeklyTimetable.filter(({ weekday }) => weekday === day.getDay())) {
-      sessions.push({
-        classTypeName: slot.classTypeName,
-        startsAt: new Date(day.getFullYear(), day.getMonth(), day.getDate(), slot.hour, slot.minute),
-        coach: slot.coach,
-      });
+    const day = studioDateInDays(now, offset);
+    for (const slot of weeklyTimetable.filter(({ weekday }) => weekday === weekdayOf(day))) {
+      const startsAt = parseWallClock(`${day}T${twoDigits(slot.hour)}:${twoDigits(slot.minute)}`);
+      if (startsAt !== undefined) sessions.push({ classTypeName: slot.classTypeName, startsAt, coach: slot.coach });
     }
   }
   return sessions;

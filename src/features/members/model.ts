@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { studioDate } from "@/lib/studio-time";
+
+export { studioDate };
 
 export const MemberId = z.uuid().brand<"MemberId">();
 export type MemberId = z.infer<typeof MemberId>;
@@ -68,14 +71,6 @@ export function parseNewMember(
   const { name, email, plan } = result.data;
   if (plan === "none" || start === null) return { ok: true, value: { name, email, membership: null } };
   return { ok: true, value: { name, email, membership: { plan, startsOn: start.data } } };
-}
-
-function twoDigits(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-export function studioDate(at: Date): string {
-  return `${String(at.getFullYear())}-${twoDigits(at.getMonth() + 1)}-${twoDigits(at.getDate())}`;
 }
 
 export function coversDate(membership: Membership, date: string): boolean {
