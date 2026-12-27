@@ -19,12 +19,12 @@ A person's sign-in identity: an email and a password. An account is either a mem
 _Avoid_: User, login, profile
 
 **Setup link**:
-A single-use link that expires, which existing staff hand to a new member of staff so they can set their password. The first staff account is created outside the app, by a one-off command, not through a setup link.
+A single-use link that expires, which a person new to the staff uses to set their password. Existing staff create the link when they create the staff account. The first staff account, and its setup link, come from a one-off command outside the app.
 _Avoid_: Invite, activation link
 
 **Signing up**:
 Creating an account and its member together through the member portal. The only way a member comes to exist.
-_Avoid_: Registering, joining, onboarding
+_Avoid_: Registering, onboarding
 
 **Staff portal**:
 The part of the app staff use to run the studio: members, class types, sessions and everyone's bookings.
