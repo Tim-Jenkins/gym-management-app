@@ -67,7 +67,7 @@ export async function SessionBookingsSection({ sessionId }: { readonly sessionId
       {waiting.length === 0 ? (
         <p data-testid="waitlist-empty">No one is waiting.</p>
       ) : (
-        <ol aria-labelledby="waitlist-heading">
+        <ol aria-labelledby="waitlist-heading" className="waitlist">
           {waiting.map((entry, index) => (
             <li key={entry.id}>
               <span data-testid="waitlist-entry">{`${String(index + 1)}. ${nameOf(entry.memberId)}`}</span>
