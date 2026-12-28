@@ -9,10 +9,11 @@ const initial: BookResult = { status: "idle" };
 export type MemberChoice = { readonly id: string; readonly name: string };
 
 export function BookMemberForm({ sessionId, members }: { readonly sessionId: string; readonly members: readonly MemberChoice[] }) {
-  const [result, formAction, pending] = useActionState(submitBooking.bind(null, sessionId), initial);
+  const [result, formAction, pending] = useActionState(submitBooking, initial);
 
   return (
     <form action={formAction} aria-label="Book member" noValidate>
+      <input type="hidden" name="sessionId" value={sessionId} />
       <label>
         Member
         <select name="memberId" defaultValue="" aria-invalid={result.status === "invalid"}>

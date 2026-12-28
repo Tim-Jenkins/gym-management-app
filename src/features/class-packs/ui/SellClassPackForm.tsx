@@ -7,11 +7,12 @@ import { submitClassPackSale } from "../server/actions";
 const initial: SellClassPackResult = { status: "idle" };
 
 export function SellClassPackForm({ memberId }: { readonly memberId: string }) {
-  const [result, formAction, pending] = useActionState(submitClassPackSale.bind(null, memberId), initial);
+  const [result, formAction, pending] = useActionState(submitClassPackSale, initial);
   const fieldErrors = result.status === "invalid" ? result.fieldErrors : {};
 
   return (
     <form action={formAction} aria-label="Sell class pack" noValidate>
+      <input type="hidden" name="memberId" value={memberId} />
       <label>
         Credits
         <input name="credits" inputMode="numeric" autoComplete="off" aria-invalid={fieldErrors.credits !== undefined} />

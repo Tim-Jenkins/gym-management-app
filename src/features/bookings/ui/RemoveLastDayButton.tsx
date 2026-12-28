@@ -7,10 +7,11 @@ import { submitLastDayRemoval } from "../server/actions";
 const initial: MembershipLastDayResult = { status: "idle" };
 
 export function RemoveLastDayButton({ memberId }: { readonly memberId: string }) {
-  const [result, formAction, pending] = useActionState(submitLastDayRemoval.bind(null, memberId), initial);
+  const [result, formAction, pending] = useActionState(submitLastDayRemoval, initial);
 
   return (
     <form action={formAction} aria-label="Remove last day">
+      <input type="hidden" name="memberId" value={memberId} />
       <button type="submit" disabled={pending}>
         {pending ? "Removing…" : "Remove last day"}
       </button>

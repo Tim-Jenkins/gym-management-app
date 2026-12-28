@@ -8,10 +8,11 @@ import type { MemberChoice } from "./BookMemberForm";
 const initial: JoinWaitlistResult = { status: "idle" };
 
 export function JoinWaitlistForm({ sessionId, members }: { readonly sessionId: string; readonly members: readonly MemberChoice[] }) {
-  const [result, formAction, pending] = useActionState(submitWaitlistJoin.bind(null, sessionId), initial);
+  const [result, formAction, pending] = useActionState(submitWaitlistJoin, initial);
 
   return (
     <form action={formAction} aria-label="Add to waitlist" noValidate>
+      <input type="hidden" name="sessionId" value={sessionId} />
       <label>
         Member
         <select name="memberId" defaultValue="" aria-invalid={result.status === "invalid"}>

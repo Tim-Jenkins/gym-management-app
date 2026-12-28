@@ -7,7 +7,7 @@ import { setUpStaffPassword } from "../server/actions";
 const initial: SetupPasswordResult = { status: "idle" };
 
 export function SetupPasswordForm({ token, account }: { readonly token: string; readonly account: StaffAccount | null }) {
-  const [result, formAction, pending] = useActionState(setUpStaffPassword.bind(null, token), initial);
+  const [result, formAction, pending] = useActionState(setUpStaffPassword, initial);
 
   if (result.status === "done") {
     return (
@@ -24,6 +24,7 @@ export function SetupPasswordForm({ token, account }: { readonly token: string; 
         Welcome, {account.name}. Choose a password for {account.email}.
       </p>
       <form action={formAction} aria-label="Set your password" noValidate>
+      <input type="hidden" name="token" value={token} />
         <input type="hidden" name="username" autoComplete="username" value={account.email} readOnly />
         <label>
           New password
