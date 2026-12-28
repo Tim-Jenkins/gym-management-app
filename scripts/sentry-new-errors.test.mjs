@@ -52,6 +52,13 @@ describe("the post-deploy check for new Sentry errors", () => {
     assert.doesNotMatch(result.output, /GYM-MANAGEMENT-APP-5/, "an issue first seen before the deploy went live is not new");
   });
 
+  it("counts an issue Sentry matched as new when its first-seen time is missing or unreadable", async () => {
+    answer = { status: 200, body: JSON.stringify([{ shortId: "GYM-9", title: "Error: no first seen", count: "1", firstSeen: null, permalink: "https://gym-kitchen.sentry.io/issues/9/" }]) };
+    const result = await run([RELEASE, LIVE_AT]);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /GYM-9 Error: no first seen/);
+  });
+
   it("passes a deploy with no new errors", async () => {
     answer = { status: 200, body: fixture("issues-none.json") };
     const result = await run([RELEASE, LIVE_AT, "preview"]);
@@ -86,6 +93,10 @@ describe("the post-deploy check for new Sentry errors", () => {
   });
 
   it("names every missing argument and setting", async () => {
+    for (const loose of ["1", "2026-12-28", "28/12/2026 09:00"]) {
+      const looseResult = await run([RELEASE, loose]);
+      assert.equal(looseResult.status, 2, `${loose}: ${looseResult.output}`);
+    }
     const result = await run(["", "yesterday"], { SENTRY_AUTH_TOKEN: "", SENTRY_ORG: "", SENTRY_PROJECT: "" });
     assert.equal(result.status, 2, result.output);
     for (const expected of ["give the release", 'not "yesterday"', "set SENTRY_AUTH_TOKEN", "set SENTRY_ORG", "set SENTRY_PROJECT", "usage:"]) assert.ok(result.output.includes(expected), `${expected} in ${result.output}`);

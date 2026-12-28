@@ -2,13 +2,15 @@ import { pathToFileURL } from "node:url";
 
 export const USAGE = "usage: node scripts/sentry-new-errors.mjs <release> <since> [environment]\n  release: the deployment's release, its commit SHA (VERCEL_GIT_COMMIT_SHA)\n  since: when the deployment went live, as an ISO-8601 time such as 2026-12-28T09:00:00Z\n  environment: the Sentry environment to check, default production\nneeds SENTRY_AUTH_TOKEN (scope event:read), SENTRY_ORG and SENTRY_PROJECT; SENTRY_URL defaults to https://sentry.io";
 
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
 export class SetupError extends Error {}
 
 export function readRequest(args, env) {
   const [release, since, environment = "production"] = args;
   const problems = [];
   if (!release) problems.push("give the release (the deployment's commit SHA)");
-  const sinceTime = since ? Date.parse(since) : Number.NaN;
+  const sinceTime = ISO_TIME.test(since ?? "") ? Date.parse(since) : Number.NaN;
   if (Number.isNaN(sinceTime)) problems.push(`give <since> as an ISO-8601 time, such as 2026-12-28T09:00:00Z${since ? `, not ${JSON.stringify(since)}` : ""}`);
   for (const name of ["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"]) {
     if (!env[name]) problems.push(`set ${name}`);
@@ -46,7 +48,7 @@ export async function newErrors(request, { fetch = globalThis.fetch, now = new D
   if (!Array.isArray(issues)) throw new Error(`Sentry's issue list wasn't a JSON array: ${body.slice(0, 300)}`);
   const since = Date.parse(request.since);
   return issues
-    .filter((issue) => Date.parse(issue.firstSeen) >= since)
+    .filter((issue) => !(Date.parse(issue.firstSeen) < since))
     .map((issue) => ({ shortId: issue.shortId, title: issue.title, count: Number(issue.count), firstSeen: issue.firstSeen, permalink: issue.permalink }));
 }
 
