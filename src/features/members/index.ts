@@ -18,7 +18,6 @@ export {
 } from "./model";
 export type { Member, Membership, MembershipPlan, MembershipStartFieldErrors, NewMember } from "./model";
 export {
-  addMember,
   changeLastDay,
   type CancelBookingsAfterLastDay,
   type CreateAccount,

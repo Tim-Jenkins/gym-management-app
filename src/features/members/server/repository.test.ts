@@ -1,48 +1,39 @@
 import "server-only";
 import { accounts } from "@/lib/server/schema";
 import { databaseJoiningChanges } from "@/lib/server/store";
+import { insertTestMemberAccount } from "@/lib/server/test-accounts";
 import { setUpTestDatabase } from "@/lib/server/test-database";
 import { describe, expect, it, vi } from "vitest";
-import { addMember, getMemberForAccount, listMembers, signUpMember } from "./repository";
+import { getMemberForAccount, listMembers, signUpMember } from "./repository";
 
 setUpTestDatabase();
 
-function add(name: string, email = `${name.toLowerCase()}@example.com`) {
-  return addMember({ name, email, membership: null });
-}
-
-describe("members added at the same moment", () => {
-  it("keeps every member", async () => {
-    const results = await Promise.all(["Ana", "Ben", "Cy", "Dee", "Eve"].map((name) => add(name)));
-    expect(results.every((result) => result.ok)).toBe(true);
-    expect((await listMembers()).map((member) => member.name).sort()).toEqual(["Ana", "Ben", "Cy", "Dee", "Eve"]);
-  });
-
-  it("stores one member when the same email is added twice at once", async () => {
-    const results = await Promise.all([add("Ana", "ana@example.com"), add("Another Ana", "ana@example.com")]);
-    expect(results.filter((result) => result.ok)).toHaveLength(1);
-    expect(await listMembers()).toHaveLength(1);
-  });
-});
-
-function insertAccount(email: string) {
-  return async () => {
-    const id = crypto.randomUUID();
-    const now = new Date();
-    await databaseJoiningChanges().transaction(async (tx) => {
-      await tx.insert(accounts).values({ id, name: email, email, emailVerified: false, createdAt: now, updatedAt: now });
-    });
-    return { ok: true as const, accountId: id };
-  };
+function signUp(name: string, email = `${name.toLowerCase()}@example.com`) {
+  return signUpMember({ name, email }, insertTestMemberAccount(email));
 }
 
 async function storedAccounts() {
   return databaseJoiningChanges().select().from(accounts);
 }
 
+describe("members signing up at the same moment", () => {
+  it("keeps every member", async () => {
+    const results = await Promise.all(["Ana", "Ben", "Cy", "Dee", "Eve"].map((name) => signUp(name)));
+    expect(results.every((result) => result.ok)).toBe(true);
+    expect((await listMembers()).map((member) => member.name).sort()).toEqual(["Ana", "Ben", "Cy", "Dee", "Eve"]);
+  });
+
+  it("stores one member when the same email signs up twice at once", async () => {
+    const results = await Promise.all([signUp("Ana", "ana@example.com"), signUp("Another Ana", "ana@example.com")]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(await listMembers()).toHaveLength(1);
+    expect(await storedAccounts()).toHaveLength(1);
+  });
+});
+
 describe("signing up a member", () => {
   it("stores the member linked to the account created with it", async () => {
-    const result = await signUpMember({ name: "Ana", email: "ana@example.com" }, insertAccount("ana@example.com"));
+    const result = await signUpMember({ name: "Ana", email: "ana@example.com" }, insertTestMemberAccount("ana@example.com"));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.member).toMatchObject({ name: "Ana", email: "ana@example.com", accountId: result.account.accountId, membership: null });
@@ -50,8 +41,8 @@ describe("signing up a member", () => {
   });
 
   it("refuses an email a member already has without creating an account", async () => {
-    await add("Ana", "ana@example.com");
-    const createAccount = vi.fn(insertAccount("ana@example.com"));
+    await signUp("Ana", "ana@example.com");
+    const createAccount = vi.fn(insertTestMemberAccount("ana@example.com"));
     expect(await signUpMember({ name: "Other Ana", email: "ana@example.com" }, createAccount)).toEqual({ ok: false, reason: "duplicate" });
     expect(createAccount).not.toHaveBeenCalled();
     expect(await listMembers()).toHaveLength(1);
@@ -66,7 +57,7 @@ describe("signing up a member", () => {
   });
 
   it("keeps no account when the member can't be stored, because both are one change", async () => {
-    await expect(signUpMember({ name: "Nul\u0000Byte", email: "nul@example.com" }, insertAccount("nul@example.com"))).rejects.toThrow();
+    await expect(signUpMember({ name: "Nul\u0000Byte", email: "nul@example.com" }, insertTestMemberAccount("nul@example.com"))).rejects.toThrow();
     expect(await storedAccounts()).toEqual([]);
     expect(await listMembers()).toEqual([]);
   });

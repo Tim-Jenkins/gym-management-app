@@ -3,11 +3,12 @@ import { eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { creditBalance } from "@/features/class-packs";
 import { listClassTypes } from "@/features/class-types";
-import { addMember, listMembers } from "@/features/members";
+import { listMembers, signUpMember } from "@/features/members";
 import { listSessions } from "@/features/sessions";
 import { createAccountWithoutPassword, signInToAccount } from "@/lib/server/auth";
 import { database } from "@/lib/server/database";
 import { accountCredentials, accounts, accountSessions } from "@/lib/server/schema";
+import { insertTestMemberAccount } from "@/lib/server/test-accounts";
 import { setUpTestDatabase } from "@/lib/server/test-database";
 import { studioInTimeZone } from "@/lib/studio-time-zone-for-tests";
 import { loadDemoDataIntoEmptyGym } from "./load";
@@ -26,6 +27,10 @@ beforeAll(() => {
 });
 
 const DEMO_PASSWORD = "a-demo-password";
+
+function signUpRealPerson() {
+  return signUpMember({ name: "Real Person", email: "real@example.com" }, insertTestMemberAccount("real@example.com"));
+}
 
 function load() {
   return loadDemoDataIntoEmptyGym(new Date(), DEMO_PASSWORD);
@@ -86,16 +91,16 @@ describe("loadDemoDataIntoEmptyGym", () => {
   it("makes a member added while demo data is loading wait until it has loaded, and keeps them", async () => {
     const loading = load();
     while (!(await membersTableLockedByAChange())) await new Promise((resolve) => setImmediate(resolve));
-    const added = await addMember({ name: "Real Person", email: "real@example.com", membership: null });
+    const added = await signUpRealPerson();
     expect(await loading).toMatchObject({ ok: true });
     expect(added.ok).toBe(true);
     expect((await listMembers()).length).toBe(13);
   });
 
   it("loads nothing into a gym that already has a member", async () => {
-    await addMember({ name: "Real Person", email: "real@example.com", membership: null });
+    await signUpRealPerson();
     expect(await load()).toEqual({ ok: false, reason: "not-empty" });
-    expect(await storedCounts()).toEqual({ members: 1, classTypes: 0, sessions: 0, memberAccounts: 0 });
+    expect(await storedCounts()).toEqual({ members: 1, classTypes: 0, sessions: 0, memberAccounts: 1 });
   });
 
   it("loads into a gym that has only staff accounts", async () => {

@@ -14,7 +14,7 @@
 - Nav: "Schedule" in the portal nav, from the `PORTAL_PAGES` list in `src/features/member-portal/model.ts` (add new portal pages there).
 
 ## How to get to it (user POV)
-Sign in at `/portal`, then "Schedule" in the nav. Staff schedule sessions and add members first (or load demo data).
+Sign in at `/portal`, then "Schedule" in the nav. Staff schedule sessions and members sign up first (or load demo data).
 
 ## Driving it with Playwright
 Journey `portal-schedule` at 390x844: staff add Spin, Ada (membership), Grace (3 credits), Nell (nothing), Bob (membership), Lee (membership, 1 credit) and nine sessions, and book Bob into two capacity-1 sessions. Ada follows the Schedule link, checks order, card contents, tap height, no sideways scroll and no other names; books on her membership; a stale tab is refused as already booked; staff cancel a session and her stale Book is refused. Staff see her booking. Grace books with Nell's id slipped into the form as `memberId` and `member`: Grace is booked on a credit and Nell isn't. A staff booking for Grace shows in her schedule. A stale Book on a now-full session is refused and the card switches to Join waitlist; she joins, a stale second join is refused. A stale Join on a session that freed up is refused and she books it; her balance ends at 0. Nell is refused for no entitlement, joins a full session's waitlist, and staff see it. Lee (membership with a last day on Ivy's session date, 1 credit) books Ivy's session on her membership, a later one on her credit, and is refused a third. Finally a tab opened before a soon session started is refused as started, and the session leaves the list.
