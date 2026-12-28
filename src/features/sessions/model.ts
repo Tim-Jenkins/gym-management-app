@@ -68,7 +68,11 @@ export type SessionChangeErrors = Partial<Record<keyof SessionChanges, string>>;
 export type ScheduleSessionResult =
   | { readonly status: "idle" }
   | { readonly status: "scheduled"; readonly classTypeName: string; readonly startsAtLabel: string }
-  | { readonly status: "invalid"; readonly fieldErrors: NewSessionFieldErrors };
+  | { readonly status: "invalid"; readonly fieldErrors: NewSessionFieldErrors; readonly entered: NewSessionEntered };
+
+export type NewSessionEntered = { readonly classTypeId: string; readonly startsAt: string; readonly coach: string; readonly capacity: string };
+
+export const NOTHING_ENTERED: NewSessionEntered = { classTypeId: "", startsAt: "", coach: "", capacity: "" };
 
 export type EditSessionResult =
   | { readonly status: "idle" }
