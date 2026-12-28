@@ -1,6 +1,7 @@
 import { daysFromNow, expectServerInStudioTimeZone, studioDate, wallClock } from "./lib/studio-clock.mjs";
 import { addMember } from "./lib/members.mjs";
-import { signInAsStaff } from "./lib/staff.mjs";
+import { signInAsStaff, signInAsStaffWith, STAFF } from "./lib/staff.mjs";
+import { waitForHydration, whilePosting, withoutScripts, withScriptsHeld } from "./lib/before-scripts.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -251,5 +252,41 @@ export default {
     const louShown = bookingStatuses(evidence, lou, [startMorning, lastNight, nextMorning]);
     expect(JSON.stringify(louShown) === JSON.stringify(["booked", "booked", "cancelled"]), `around local midnight, Lou's bookings are ${JSON.stringify(louShown)}`);
     await evidence.step("local-midnight-edges");
+
+    await withoutScripts(page, async (noScripts) => {
+      await signInAsStaffWith(noScripts, baseUrl, STAFF);
+      await openMember(noScripts, baseUrl, pam);
+      const pamEnd = noScripts.getByRole("form", { name: "End membership", exact: true });
+      await pamEnd.getByLabel("Last day").fill(s9.date);
+      await pamEnd.getByRole("button", { name: "End membership" }).click();
+      await expectText(noScripts, "member-last-day", formatDate(s9.date));
+      await expectStatus(noScripts.getByRole("form", { name: "Move last day", exact: true }), `Last day set to ${formatDate(s9.date)}. Cancelled 0 bookings.`);
+      evidence.note("Pam's membership as staff see it after ending it with the page's scripts not run", (await noScripts.getByTestId("member-membership").innerText()).trim());
+    });
+    const pamLastDay = storedMember(evidence, pam).membership.lastDay;
+    expect(pamLastDay === s9.date, `ending Pam's membership with the page's scripts not run stored last day ${JSON.stringify(pamLastDay)}, not ${s9.date}`);
+    await evidence.step("ended-without-scripts");
+
+    await withScriptsHeld(page, async (early, { holdScripts, releaseScripts }) => {
+      await signInAsStaffWith(early, baseUrl, STAFF);
+      holdScripts();
+      await early.goto(`${baseUrl}/members/${pam.id}`, { waitUntil: "commit" });
+      const pamMove = early.getByRole("form", { name: "Move last day", exact: true });
+      const field = pamMove.getByLabel("Last day");
+      await field.fill(yesterday);
+      releaseScripts();
+      await waitForHydration(field);
+      const shownWhileSaving = await whilePosting(early, () => pamMove.getByRole("button", { name: "Move last day", exact: true }).click(), () => field.inputValue());
+      expect(shownWhileSaving === yesterday, `the last day typed before the page's scripts ran changed to ${JSON.stringify(shownWhileSaving)} once React took over the form`);
+      await expectAlert(pamMove, "Choose today or a later date.");
+      const shownAfterRefusal = await field.inputValue();
+      expect(shownAfterRefusal === yesterday, `after the refusal the last day typed before the page's scripts ran shows ${JSON.stringify(shownAfterRefusal)}, not ${yesterday}`);
+      await field.fill(s7.date);
+      await pamMove.getByRole("button", { name: "Move last day", exact: true }).click();
+      await expectStatus(pamMove, `Last day set to ${formatDate(s7.date)}. Cancelled 0 bookings.`);
+    });
+    const pamMovedTo = storedMember(evidence, pam).membership.lastDay;
+    expect(pamMovedTo === s7.date, `moving Pam's last day after a refusal stored ${JSON.stringify(pamMovedTo)}, not ${s7.date}`);
+    await evidence.step("moved-before-scripts-ran");
   },
 };

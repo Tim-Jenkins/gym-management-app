@@ -6,8 +6,8 @@ import { submitMembershipLastDay } from "../server/actions";
 
 const initial: MembershipLastDayResult = { status: "idle" };
 
-function LastDayField({ earliest, lastDay, sessionDates }: { readonly earliest: string; readonly lastDay: string | null; readonly sessionDates: readonly string[] }) {
-  const [chosen, setChosen] = useState(lastDay ?? "");
+function LastDayField({ earliest, shown, sessionDates }: { readonly earliest: string; readonly shown: string; readonly sessionDates: readonly string[] }) {
+  const [chosen, setChosen] = useState(shown);
   const willCancel = chosen === "" ? 0 : sessionDates.filter((date) => isAfterLastDay(date, chosen)).length;
 
   return (
@@ -18,7 +18,7 @@ function LastDayField({ earliest, lastDay, sessionDates }: { readonly earliest: 
           type="date"
           name="lastDay"
           min={earliest}
-          value={chosen}
+          defaultValue={shown}
           onChange={(event) => {
             setChosen(event.target.value);
           }}
@@ -47,7 +47,12 @@ export function MembershipLastDayForm({
   return (
     <form action={formAction} aria-label={lastDay === null ? "End membership" : "Move last day"} noValidate>
       <input type="hidden" name="memberId" value={memberId} />
-      <LastDayField key={lastDay ?? "none"} earliest={earliest} lastDay={lastDay} sessionDates={sessionDates} />
+      <LastDayField
+        key={lastDay ?? "none"}
+        earliest={earliest}
+        shown={result.status === "refused" ? result.enteredLastDay : (lastDay ?? "")}
+        sessionDates={sessionDates}
+      />
       <button type="submit" disabled={pending}>
         {pending ? "Saving…" : lastDay === null ? "End membership" : "Move last day"}
       </button>

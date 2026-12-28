@@ -1,5 +1,6 @@
 import { clockTime, daysFromNow, expectServerInStudioTimeZone, studioDate, wallClock } from "./lib/studio-clock.mjs";
-import { signInAsStaff } from "./lib/staff.mjs";
+import { signInAsStaff, signInAsStaffWith, STAFF } from "./lib/staff.mjs";
+import { waitForHydration, whilePosting, withoutScripts, withScriptsHeld } from "./lib/before-scripts.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -110,6 +111,50 @@ export default {
     expect(yoga.capacity === 12 && yoga.durationMinutes === 60, `stored Yoga session wrong: ${JSON.stringify(yoga)}`);
     evidence.note("stored sessions", evidence.readData("sessions"));
     await evidence.step("two-sessions-in-start-order");
+
+    const noScriptsStart = daysFromNow(3, 7, 30);
+    await withoutScripts(page, async (noScripts) => {
+      await signInAsStaffWith(noScripts, baseUrl, STAFF);
+      await noScripts.goto(`${baseUrl}/sessions`);
+      const noScriptsForm = noScripts.getByRole("form", { name: "Schedule session" });
+      await schedule(noScriptsForm, { classType: "Yoga", startsAt: wallClock(noScriptsStart), coach: "Noor", capacity: "9" });
+      await noScriptsForm.getByRole("status").filter({ hasText: "Scheduled Yoga" }).waitFor();
+    });
+    const noScriptsYoga = storedByCoach(evidence, "Noor");
+    const yogaType = evidence.readData("class-types").find((classType) => classType.name === "Yoga");
+    expect(
+      noScriptsYoga !== undefined && noScriptsYoga.classTypeId === yogaType.id && noScriptsYoga.capacity === 9 && new Date(noScriptsYoga.startsAt).getTime() === noScriptsStart.getTime(),
+      `session scheduled with the page's scripts not run was not stored as typed (Yoga, ${noScriptsStart.toISOString()}, capacity 9): ${JSON.stringify(noScriptsYoga)}`,
+    );
+    await evidence.step("scheduled-without-scripts");
+
+    const earlyStart = daysFromNow(3, 8, 30);
+    await withScriptsHeld(page, async (early, { holdScripts, releaseScripts }) => {
+      await signInAsStaffWith(early, baseUrl, STAFF);
+      holdScripts();
+      await early.goto(`${baseUrl}/sessions`, { waitUntil: "commit" });
+      const earlyForm = early.getByRole("form", { name: "Schedule session" });
+      const classType = earlyForm.getByLabel("Class type");
+      await classType.selectOption({ label: "Yoga" });
+      await earlyForm.getByLabel("Starts at").fill(wallClock(earlyStart));
+      await earlyForm.getByLabel("Coach").fill("Ezra");
+      await earlyForm.getByLabel("Capacity").fill("7");
+      releaseScripts();
+      await waitForHydration(classType);
+      const shownWhileSaving = await whilePosting(
+        early,
+        () => earlyForm.getByRole("button", { name: "Schedule session" }).click(),
+        () => classType.evaluate((select) => select.options[select.selectedIndex].text),
+      );
+      expect(shownWhileSaving === "Yoga", `the class type chosen before the page's scripts ran changed to ${JSON.stringify(shownWhileSaving)} once React took over the form`);
+      await earlyForm.getByRole("status").filter({ hasText: "Scheduled Yoga" }).waitFor();
+    });
+    const earlyYoga = storedByCoach(evidence, "Ezra");
+    expect(
+      earlyYoga !== undefined && earlyYoga.classTypeId === yogaType.id && earlyYoga.capacity === 7 && new Date(earlyYoga.startsAt).getTime() === earlyStart.getTime(),
+      `session filled in before the page's scripts ran was not stored as typed (Yoga, ${earlyStart.toISOString()}, capacity 7): ${JSON.stringify(earlyYoga)}`,
+    );
+    await evidence.step("scheduled-before-scripts-ran");
 
     await page.getByTestId("session-row").filter({ hasText: "Yoga" }).getByRole("link", { name: "Edit" }).click();
     await page.getByRole("heading", { level: 1, name: "Edit session" }).waitFor();
