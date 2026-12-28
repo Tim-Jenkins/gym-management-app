@@ -8,7 +8,7 @@ import { z } from "zod";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/account-password";
 import { readAuthSecret, readEnv } from "./env";
 import { accountCredentials, accounts, accountSessions, accountVerifications } from "./schema";
-import { databaseJoiningChanges } from "./store";
+import { changeTogether, databaseJoiningChanges } from "./store";
 
 
 export type AccountKind = "member" | "staff";
@@ -49,6 +49,10 @@ function auth(kind: AccountKind): Auth {
   return opened.byKind[kind];
 }
 
+function creatingAccount<R>(create: () => Promise<R>): Promise<R> {
+  return changeTogether([accounts], create);
+}
+
 export type SignedInAccount = { readonly id: string; readonly name: string; readonly email: string };
 
 function isKind(account: { readonly kind?: unknown }, kind: AccountKind): boolean {
@@ -66,13 +70,16 @@ export async function createAccount(input: {
   readonly email: string;
   readonly password: string;
 }): Promise<{ readonly ok: true; readonly accountId: string; readonly cookies: AccountCookies } | { readonly ok: false; readonly reason: "duplicate" }> {
-  try {
-    const created = await auth("member").api.signUpEmail({ body: input, headers: await headers(), returnHeaders: true });
-    return { ok: true, accountId: created.response.user.id, cookies: { setCookie: created.headers.get("set-cookie") } };
-  } catch (error) {
-    if (errorCode(error)?.startsWith("USER_ALREADY_EXISTS") === true) return { ok: false, reason: "duplicate" };
-    throw error;
-  }
+  const requestHeaders = await headers();
+  return creatingAccount(async () => {
+    try {
+      const created = await auth("member").api.signUpEmail({ body: input, headers: requestHeaders, returnHeaders: true });
+      return { ok: true, accountId: created.response.user.id, cookies: { setCookie: created.headers.get("set-cookie") } };
+    } catch (error) {
+      if (errorCode(error)?.startsWith("USER_ALREADY_EXISTS") === true) return { ok: false, reason: "duplicate" };
+      throw error;
+    }
+  });
 }
 
 export async function keepAccountCookies({ setCookie }: AccountCookies): Promise<void> {
@@ -116,9 +123,11 @@ export async function createAccountWithoutPassword(input: {
   readonly kind: AccountKind;
 }): Promise<{ readonly ok: true; readonly accountId: string } | { readonly ok: false; readonly reason: "duplicate" }> {
   const { internalAdapter } = await auth(input.kind).$context;
-  if ((await internalAdapter.findUserByEmail(input.email)) !== null) return { ok: false, reason: "duplicate" };
-  const created = await internalAdapter.createUser({ name: input.name, email: input.email, emailVerified: false, kind: input.kind }, { method: "email-password" });
-  return { ok: true, accountId: created.id };
+  return creatingAccount(async () => {
+    if ((await internalAdapter.findUserByEmail(input.email)) !== null) return { ok: false, reason: "duplicate" };
+    const created = await internalAdapter.createUser({ name: input.name, email: input.email, emailVerified: false, kind: input.kind }, { method: "email-password" });
+    return { ok: true, accountId: created.id };
+  });
 }
 
 export async function setFirstPassword(accountId: string, password: string): Promise<void> {
@@ -144,11 +153,12 @@ export type CreateMemberAccount = (input: {
 export async function memberAccountsSharingPassword(password: string): Promise<CreateMemberAccount> {
   const context = await auth("member").$context;
   const hash = await context.password.hash(password);
-  return async ({ name, email }) => {
-    const normalizedEmail = email.toLowerCase();
-    if ((await context.internalAdapter.findUserByEmail(normalizedEmail)) !== null) return { ok: false, reason: "duplicate" };
-    const created = await context.internalAdapter.createUser({ name, email: normalizedEmail, emailVerified: false, kind: "member" }, { method: "email-password" });
-    await context.internalAdapter.linkAccount({ userId: created.id, providerId: "credential", accountId: created.id, password: hash });
-    return { ok: true, accountId: created.id };
-  };
+  return ({ name, email }) =>
+    creatingAccount(async () => {
+      const normalizedEmail = email.toLowerCase();
+      if ((await context.internalAdapter.findUserByEmail(normalizedEmail)) !== null) return { ok: false, reason: "duplicate" };
+      const created = await context.internalAdapter.createUser({ name, email: normalizedEmail, emailVerified: false, kind: "member" }, { method: "email-password" });
+      await context.internalAdapter.linkAccount({ userId: created.id, providerId: "credential", accountId: created.id, password: hash });
+      return { ok: true, accountId: created.id };
+    });
 }
