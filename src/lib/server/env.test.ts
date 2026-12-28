@@ -1,7 +1,7 @@
 import "server-only";
 import { beforeEach, describe, expect, it } from "vitest";
 import { studioInTimeZone } from "@/lib/studio-time-zone-for-tests";
-import { checkEnvAtStartup } from "./env";
+import { checkEnvAtStartup, readDemoPassword } from "./env";
 
 studioInTimeZone("Australia/Melbourne");
 
@@ -44,5 +44,33 @@ describe("the settings checked when the app starts", () => {
     expect(() => {
       checkEnvAtStartup();
     }).toThrow(/BETTER_AUTH_SECRET/);
+  });
+});
+
+describe("the demo password", () => {
+  it("is read from DEMO_PASSWORD", () => {
+    process.env["DEMO_PASSWORD"] = "a-demo-password";
+    expect(readDemoPassword()).toEqual({ ok: true, password: "a-demo-password" });
+  });
+
+  it.each([
+    ["missing", undefined, /Set DEMO_PASSWORD/],
+    ["too short for an account password", "short", /at least 8 characters/],
+    ["too long for an account password", "x".repeat(129), /128 characters or fewer/],
+  ])("is refused with a message naming DEMO_PASSWORD when it is %s", (_case, value, message) => {
+    if (value === undefined) Reflect.deleteProperty(process.env, "DEMO_PASSWORD");
+    else process.env["DEMO_PASSWORD"] = value;
+    const read = readDemoPassword();
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.message).toMatch(message);
+    expect(read.message).toMatch(/DEMO_PASSWORD/);
+  });
+
+  it("is not needed for the app to start", () => {
+    Reflect.deleteProperty(process.env, "DEMO_PASSWORD");
+    expect(() => {
+      checkEnvAtStartup();
+    }).not.toThrow();
   });
 });

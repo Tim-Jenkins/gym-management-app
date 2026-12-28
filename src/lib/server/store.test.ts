@@ -4,7 +4,7 @@ import { bigint, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { database } from "./database";
-import { collection, createStore, databaseJoiningChanges, ForeignCollectionError, type Writer, WriteOutsideChangeError, WriteWithoutReadError } from "./store";
+import { changeTogether, collection, createStore, databaseJoiningChanges, ForeignCollectionError, type Writer, WriteOutsideChangeError, WriteWithoutReadError } from "./store";
 import { setUpTestDatabase } from "./test-database";
 
 setUpTestDatabase();
@@ -174,5 +174,58 @@ describe("a store's changes", () => {
     });
     await expect(failed).rejects.toThrow("disk full");
     expect(await other.read(OTHER)).toEqual([]);
+  });
+});
+
+describe("changes made together", () => {
+  it("keep nothing from any store when one of them fails", async () => {
+    const names = createStore([NAMES]);
+    const other = createStore([OTHER]);
+    const failed = changeTogether([namesTable, otherTable], async () => {
+      await names.change(async (writer) => writer.write(NAMES, [...(await writer.read(NAMES)), named("Ana")]));
+      await other.change(async (writer) => writer.write(OTHER, [...(await writer.read(OTHER)), named("Ben")]));
+      throw new Error("disk full");
+    });
+    await expect(failed).rejects.toThrow("disk full");
+    expect(await storedNames()).toEqual([]);
+    expect(await other.read(OTHER)).toEqual([]);
+  });
+
+  it("run one at a time across connections, so each sees what the one before it wrote", async () => {
+    const names = createStore([NAMES]);
+    const addIfEmpty = (name: string) =>
+      changeTogether([otherTable, namesTable], async () => {
+        if ((await names.read(NAMES)).length > 0) return "refused";
+        await nextTick();
+        await names.change(async (writer) => writer.write(NAMES, [...(await writer.read(NAMES)), named(name)]));
+        return "added";
+      });
+    const results = await Promise.all(["Ana", "Ben", "Cy", "Dee"].map(addIfEmpty));
+    expect(results.filter((result) => result === "added")).toHaveLength(1);
+    expect(await storedNames()).toHaveLength(1);
+  });
+
+  it("make a change to one of their tables wait until they finish", async () => {
+    const names = createStore([NAMES]);
+    const order: string[] = [];
+    let release = () => {};
+    const holding = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked = () => {};
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const together = changeTogether([namesTable], async () => {
+      locked();
+      await holding;
+      order.push("together");
+    });
+    await isLocked;
+    const added = adder(names)("Ana").then(() => order.push("added"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    await Promise.all([together, added]);
+    expect(order).toEqual(["together", "added"]);
   });
 });

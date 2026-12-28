@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/account-password";
 import { STUDIO_TIME_ZONE_SETTING, StudioTimeZone } from "@/lib/studio-time";
 
 const EnvSchema = z.object({
@@ -31,6 +32,19 @@ export function readEnv(): Env {
 
 export function readAuthSecret(): string {
   return AuthSecret.parse(process.env["BETTER_AUTH_SECRET"]);
+}
+
+const DemoPassword = z
+  .string(
+    `Demo data needs a demo password for the demo members' accounts. Set DEMO_PASSWORD (${String(MIN_PASSWORD_LENGTH)} to ${String(MAX_PASSWORD_LENGTH)} characters) in the app's environment and try again.`,
+  )
+  .min(MIN_PASSWORD_LENGTH, `DEMO_PASSWORD must be at least ${String(MIN_PASSWORD_LENGTH)} characters long, so demo data wasn't loaded.`)
+  .max(MAX_PASSWORD_LENGTH, `DEMO_PASSWORD must be ${String(MAX_PASSWORD_LENGTH)} characters or fewer, so demo data wasn't loaded.`);
+
+export function readDemoPassword(): { readonly ok: true; readonly password: string } | { readonly ok: false; readonly message: string } {
+  const parsed = DemoPassword.safeParse(process.env["DEMO_PASSWORD"]);
+  if (parsed.success) return { ok: true, password: parsed.data };
+  return { ok: false, message: parsed.error.issues[0]?.message ?? "DEMO_PASSWORD isn't a usable password, so demo data wasn't loaded." };
 }
 
 export function checkEnvAtStartup(): void {

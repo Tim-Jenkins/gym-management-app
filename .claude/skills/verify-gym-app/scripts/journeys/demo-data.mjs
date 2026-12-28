@@ -1,5 +1,5 @@
 import { clockTime, expectServerInStudioTimeZone, studioDate } from "./lib/studio-clock.mjs";
-import { signUp } from "./lib/members.mjs";
+import { signIn, signOutIfSignedIn } from "./lib/members.mjs";
 import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
@@ -7,8 +7,8 @@ function expect(condition, message) {
 }
 
 export default {
-  description: "Demo data: an empty gym offers it on the home page; two tabs pressing it at once load it exactly once (the other is refused); it fills members, class types, a past week and two weeks ahead of sessions, bookings (past, upcoming, one inside the cutoff), a full session with a waitlist that promotes on cancelling, class packs (one nearly used up) and a membership with a last day next week, all obeying the domain rules; and the offer goes away.",
-  covers: ["src/features/demo-data/", "src/app/(staff-portal)/(signed-in)/page.tsx"],
+  description: "Demo data: an empty gym offers it to signed-in staff on the home page; two tabs pressing it at once load it exactly once (the other is refused) and only the loading tab shows the demo password; every demo member gets an account and signs in to the member portal with that password; it fills members, class types, a past week and two weeks ahead of sessions, bookings (past, upcoming, one inside the cutoff), a full session with a waitlist that promotes on cancelling, class packs (one nearly used up) and a membership with a last day next week, all obeying the domain rules; and the offer goes away.",
+  covers: ["src/features/demo-data/", "src/app/(staff-portal)/(signed-in)/page.tsx", "src/lib/server/auth.ts", "src/lib/server/env.ts", "src/lib/server/store.ts"],
   async run({ page, baseUrl, databaseUrl, evidence }) {
     await signInAsStaff({ page, baseUrl, databaseUrl });
     await expectServerInStudioTimeZone(baseUrl);
@@ -29,16 +29,23 @@ export default {
     const loadedMessage = "Loaded 12 members, 5 class types and 37 sessions.";
     const refusedMessage = "The gym already has data, so demo data wasn't loaded.";
     const outcomes = [];
+    let demoPassword;
     for (const tab of [page, otherTab]) {
       const loaded = tab.getByRole("status").filter({ hasText: loadedMessage });
       const refused = tab.getByRole("alert").filter({ hasText: refusedMessage });
       await loaded.or(refused).waitFor({ timeout: 15_000 });
-      outcomes.push((await loaded.count()) > 0 ? "loaded" : "refused");
+      const outcome = (await loaded.count()) > 0 ? "loaded" : "refused";
+      outcomes.push(outcome);
+      const shownPassword = tab.getByTestId("demo-password");
+      if (outcome === "loaded") demoPassword = (await shownPassword.textContent())?.trim();
+      else expect((await shownPassword.count()) === 0, "the refused tab shows the demo password");
     }
     evidence.note("outcomes", outcomes);
     expect(outcomes.filter((outcome) => outcome === "loaded").length === 1, `exactly one tab should load, got ${outcomes.join(", ")}`);
+    expect(typeof demoPassword === "string" && demoPassword.length >= 8, `the loading tab should show the demo password, showed ${JSON.stringify(demoPassword)}`);
+    await (outcomes[0] === "loaded" ? page : otherTab).bringToFront();
+    await evidence.step("loaded-shows-demo-password");
     await otherTab.close();
-    await evidence.step("loaded");
 
     const members = evidence.readData("members");
     const classTypes = evidence.readData("class-types");
@@ -58,6 +65,14 @@ export default {
     expect(classTypes.length === 5, `expected 5 class types, stored ${classTypes.length}`);
     expect(sessions.length === 37, `expected 37 sessions, stored ${sessions.length}`);
     expect(new Set(members.map((member) => member.email)).size === members.length, "member emails should be unique");
+    const memberAccounts = evidence.readData("accounts").filter((account) => account.kind === "member");
+    expect(memberAccounts.length === 12, `every demo member should have an account, stored ${memberAccounts.length} member accounts`);
+    expect(
+      members.every((member) => memberAccounts.some((account) => account.id === member.accountId && account.email === member.email)),
+      "every demo member should be linked to the account with their email",
+    );
+    const memberSessions = evidence.readData("account_sessions").filter((session) => memberAccounts.some((account) => account.id === session.accountId));
+    expect(memberSessions.length === 0, `loading demo data signed ${memberSessions.length} demo members in`);
     expect(members.some((member) => member.membership === null), "some members should have no membership");
     expect(members.some((member) => member.membership?.plan === "monthly"), "some members should be monthly");
     expect(members.some((member) => member.membership?.plan === "annual"), "some members should be annual");
@@ -136,22 +151,28 @@ export default {
 
     const fullWaiting = waiting.filter((entry) => entry.sessionId === fullSession.id);
     const cardFor = (session) => page.getByTestId("schedule-session").filter({ has: page.locator(`time[datetime="${session.startsAt}"]`) });
-    // Demo members get sign-in accounts in #67; until then a newcomer signs up and sees the demo schedule.
-    await signUp(page, baseUrl, evidence, { name: "Newcomer Demo", email: "newcomer@example.org", keepSignedIn: true });
+    const portalMember = memberById.get(fullWaiting[0].memberId);
+    await signOutIfSignedIn(page, baseUrl);
+    await signIn(page, baseUrl, { email: portalMember.email, password: demoPassword });
+    await page.getByText(`Signed in as ${portalMember.name}`).waitFor();
+    evidence.note("signed in to the member portal with the demo password as", portalMember.email);
     await page.goto(`${baseUrl}/portal/schedule`);
     await page.getByRole("list", { name: "Upcoming sessions" }).waitFor();
     const fullCard = cardFor(fullSession);
     await fullCard.getByTestId("schedule-availability").filter({ hasText: `Full, ${fullWaiting.length} waiting` }).waitFor();
-    expect((await fullCard.getByTestId("schedule-your-place").count()) === 0, "a newcomer's schedule shows a place on the full demo session");
+    await fullCard.getByTestId("schedule-your-place").filter({ hasText: "You're on the waitlist, position 1" }).waitFor();
     const soonCard = cardFor(insideCutoff);
     await soonCard.getByRole("heading", { name: "HIIT" }).waitFor();
     expect((await page.getByTestId("schedule-session").first().locator("time").getAttribute("datetime")) === insideCutoff.startsAt, "the soon HIIT session should head the member's schedule");
-    const shownBooked = await page.getByTestId("schedule-your-place").count();
-    expect(shownBooked === 0, `a newcomer's schedule shows ${shownBooked} places of their own`);
+    const ownUpcoming = booked.filter((booking) => booking.memberId === portalMember.id && startOf(sessionById.get(booking.sessionId)) > Date.now());
+    const shownBooked = await page.getByTestId("schedule-your-place").filter({ hasText: /^You're booked$/ }).count();
+    evidence.note("portal member", { name: portalMember.name, storedUpcoming: ownUpcoming.length, shownBooked });
+    expect(ownUpcoming.length > 0 && shownBooked === ownUpcoming.length, `${portalMember.name}'s schedule shows ${shownBooked} bookings, stored ${ownUpcoming.length}`);
+    for (const booking of ownUpcoming) await cardFor(sessionById.get(booking.sessionId)).getByTestId("schedule-your-place").filter({ hasText: /^You're booked$/ }).waitFor();
     await evidence.step("member-portal-schedule");
 
     await page.goto(`${baseUrl}/members`);
-    await page.getByTestId("members-count").filter({ hasText: `${members.length + 1} members` }).waitFor();
+    await page.getByTestId("members-count").filter({ hasText: `${members.length} members` }).waitFor();
     await page.getByTestId("member-status").filter({ hasText: /^Starts / }).first().waitFor();
     await evidence.step("members");
 
@@ -198,6 +219,7 @@ export default {
     await page.goto(baseUrl);
     await page.getByRole("heading", { level: 1, name: "Gym Management" }).waitFor();
     expect((await page.getByRole("form", { name: "Load demo data" }).count()) === 0, "the offer should go once the gym has data");
+    expect((await page.getByTestId("demo-password").count()) === 0, "the demo password is shown only right after loading");
     await evidence.step("not-offered-once-loaded");
   },
 };

@@ -83,6 +83,17 @@ export function signUpMember<T extends { readonly accountId: string }>(
   });
 }
 
+export function storeSeedMemberships(seeds: readonly { readonly memberId: string; readonly membership: MembershipStart }[]): Promise<Member[]> {
+  return store.change(async (writer) => {
+    const members = (await readMembers(writer)).map((member) => {
+      const seed = seeds.find(({ memberId }) => memberId === member.id);
+      return seed === undefined ? member : Member.parse({ ...member, membership: { ...seed.membership, lastDay: null } });
+    });
+    await writer.write(MEMBERS, members);
+    return members;
+  });
+}
+
 export function addMember(
   input: NewMember,
 ): Promise<{ readonly ok: true; readonly member: Member } | { readonly ok: false; readonly reason: "duplicate" }> {
