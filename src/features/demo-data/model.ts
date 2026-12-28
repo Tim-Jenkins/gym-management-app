@@ -141,10 +141,14 @@ export function isEmptyGym(contents: GymContents): boolean {
 
 export type LoadDemoDataResult =
   | { readonly status: "idle" }
-  | { readonly status: "loaded"; readonly loaded: GymContents }
+  | { readonly status: "loaded"; readonly loaded: GymContents; readonly demoPassword: string }
   | { readonly status: "refused"; readonly message: string };
 
 export const notEmptyMessage = "The gym already has data, so demo data wasn't loaded.";
+
+export function demoEmailTakenMessage(email: string): string {
+  return `An account already uses the demo member email ${email}, so demo data wasn't loaded.`;
+}
 
 export function sessionRecord(session: DemoSession, classType: ClassType, id: string, createdAt: Date): Session {
   return {

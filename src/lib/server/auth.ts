@@ -135,3 +135,20 @@ export async function listAccounts(kind: AccountKind): Promise<SignedInAccount[]
 export async function deleteAccount(accountId: string): Promise<void> {
   await (await auth("staff").$context).internalAdapter.deleteUser(accountId);
 }
+
+export type CreateMemberAccount = (input: {
+  readonly name: string;
+  readonly email: string;
+}) => Promise<{ readonly ok: true; readonly accountId: string } | { readonly ok: false; readonly reason: "duplicate" }>;
+
+export async function memberAccountsSharingPassword(password: string): Promise<CreateMemberAccount> {
+  const context = await auth("member").$context;
+  const hash = await context.password.hash(password);
+  return async ({ name, email }) => {
+    const normalizedEmail = email.toLowerCase();
+    if ((await context.internalAdapter.findUserByEmail(normalizedEmail)) !== null) return { ok: false, reason: "duplicate" };
+    const created = await context.internalAdapter.createUser({ name, email: normalizedEmail, emailVerified: false, kind: "member" }, { method: "email-password" });
+    await context.internalAdapter.linkAccount({ userId: created.id, providerId: "credential", accountId: created.id, password: hash });
+    return { ok: true, accountId: created.id };
+  };
+}

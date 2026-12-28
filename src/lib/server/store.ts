@@ -104,6 +104,16 @@ async function lockForChange(tx: Transaction, tables: readonly string[]): Promis
   await tx.execute(sql`lock table ${names} in share row exclusive mode`);
 }
 
+export function changeTogether<R>(tables: readonly PgTable[], apply: () => Promise<R>): Promise<R> {
+  return inTransaction(async (tx) => {
+    await lockForChange(
+      tx,
+      tables.map((table) => getTableName(table)),
+    );
+    return apply();
+  });
+}
+
 export function createStore(collections: readonly Collection<unknown>[]): Store {
   const owned = new Set(collections.map(({ name }) => name));
   return {

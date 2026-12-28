@@ -27,5 +27,6 @@ export {
   listMembers,
   signUpMember,
   startMemberMembership,
+  storeSeedMemberships,
   switchMemberPlan,
 } from "./server/repository";

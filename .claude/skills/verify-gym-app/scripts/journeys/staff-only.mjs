@@ -52,7 +52,7 @@ async function replay(context, action) {
 
 export default {
   description:
-    "Staff only: signed out, signed in as a member, and with a member's session put in the staff cookie, every staff URL sends you to staff sign-in and replayed staff server actions (add class type, add staff account, load demo data) store nothing; the same replay from staff stores. Staff can't sign in to the member portal.",
+    "Staff only: signed out, signed in as a member, and with a member's session put in the staff cookie, every staff URL sends you to staff sign-in and replayed staff server actions (add class type, add staff account, load demo data, including into an empty gym) store nothing and are sent to staff sign-in; the same replay from staff stores. Staff can't sign in to the member portal.",
   covers: ["src/features/staff/", "src/app/(staff-portal)/", "src/lib/server/auth.ts", "src/features/class-types/server/actions.ts", "src/features/demo-data/server/actions.ts"],
   async run({ page, baseUrl, databaseUrl, evidence }) {
     const browser = page.context().browser();
@@ -84,6 +84,11 @@ export default {
       expect(evidence.readData("class_types").length === 0 && evidence.readData("accounts").length === 1, "a captured action ran before it was replayed");
       await capturePage.close();
 
+      const demoIntoEmptyGym = await replay(signedOut, demoAction);
+      evidence.note("signed-out replay of Load demo data into an empty gym", demoIntoEmptyGym);
+      expect(evidence.readData("members").length === 0 && evidence.readData("class_types").length === 0, "a signed-out replay of Load demo data loaded demo data into the empty gym");
+      expect(demoIntoEmptyGym.redirect?.includes("/sign-in") === true, `a signed-out replay of Load demo data into an empty gym was not sent to staff sign-in (redirect ${demoIntoEmptyGym.redirect})`);
+
       const memberPage = await memberContext.newPage();
       const member = await signUp(memberPage, baseUrl, evidence, { name: "Mo Member", email: "mo@example.com", keepSignedIn: true });
       await expectEveryStaffUrlRefused(memberPage, baseUrl, staffUrls({ memberId: member.id, sessionId: ids.sessionId }), "a signed-in member");
@@ -108,6 +113,7 @@ export default {
         expect(evidence.readData("class_types").length === 0, `a ${who} replay of Add class type stored a class type`);
         expect(evidence.readData("accounts").filter((account) => account.kind === "staff").length === 1, `a ${who} replay of Add staff account stored a staff account`);
         expect(evidence.readData("members").length === 1, `a ${who} replay of Load demo data loaded members`);
+        expect(replays[who].demo.redirect?.includes("/sign-in") === true, `a ${who} replay of Load demo data was not sent to staff sign-in (redirect ${replays[who].demo.redirect})`);
       }
       evidence.note("refused replays", replays);
       for (const [who, results] of Object.entries(replays)) {
