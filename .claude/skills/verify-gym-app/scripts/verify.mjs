@@ -117,6 +117,7 @@ async function launch() {
       ...process.env,
       DATABASE_URL: instance.databaseUrl,
       BUILD_ID: instance.buildId,
+      BETTER_AUTH_URL: instance.url,
       NEXT_DIST_DIR: path.relative(ROOT, path.join(runDir, "next")),
       NEXT_TELEMETRY_DISABLED: "1",
     },

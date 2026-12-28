@@ -27,6 +27,20 @@ function readArguments() {
   }
 }
 
+// The same address the app uses (readAppUrl in src/lib/server/env.ts): BETTER_AUTH_URL, else the Vercel
+// deployment's own address, else the local dev server.
+function appUrl() {
+  const { BETTER_AUTH_URL, VERCEL_BRANCH_URL, VERCEL_URL } = process.env;
+  if (BETTER_AUTH_URL !== undefined) {
+    const parsed = URL.parse(BETTER_AUTH_URL);
+    if (parsed === null || !["https:", "http:"].includes(parsed.protocol)) fail("BETTER_AUTH_URL must be the app's public address, starting with https:// (or http://), such as https://gym.example.com.");
+    return parsed.origin;
+  }
+  const vercelHost = VERCEL_BRANCH_URL ?? VERCEL_URL;
+  return vercelHost === undefined ? "http://localhost:3000" : `https://${vercelHost}`;
+}
+
+const base = appUrl();
 const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
 if (!url) fail(`set DATABASE_URL (or DATABASE_URL_UNPOOLED) to the database, migrated with \`npm run db:migrate\`.\n${USAGE}`);
 const { name, email } = readArguments();
@@ -70,7 +84,6 @@ const outcome = await withClient(url, async (client) => {
 });
 
 if (outcome.refused) fail(outcome.refused);
-const base = (process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 process.stdout.write(
   `create-first-staff: created a staff account for ${name} <${email}>.\n` +
     `Setup link (works once, expires ${expiresAt.toISOString()}):\n${base}/setup/${token}\n` +

@@ -6,7 +6,7 @@ import { parseSetCookieHeader, toCookieOptions } from "better-auth/cookies";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/account-password";
-import { readAuthSecret, readEnv } from "./env";
+import { readAppUrl, readAuthSecret, readEnv } from "./env";
 import { accountCredentials, accounts, accountSessions, accountVerifications } from "./schema";
 import { databaseJoiningChanges } from "./store";
 
@@ -17,9 +17,10 @@ const AccountKindSchema = z.enum(["member", "staff"]);
 
 const COOKIE_PREFIX: Record<AccountKind, string> = { member: "better-auth", staff: "gym-staff" };
 
-function createAuth(secret: string, kind: AccountKind) {
+function createAuth(secret: string, baseURL: string, kind: AccountKind) {
   return betterAuth({
     secret,
+    baseURL,
     database: drizzleAdapter(databaseJoiningChanges(), {
       provider: "pg",
       transaction: true,
@@ -44,8 +45,9 @@ let opened: { readonly key: string; readonly byKind: Record<AccountKind, Auth> }
 
 function auth(kind: AccountKind): Auth {
   const secret = readAuthSecret();
-  const key = `${readEnv().databaseUrl}\n${secret}`;
-  if (opened?.key !== key) opened = { key, byKind: { member: createAuth(secret, "member"), staff: createAuth(secret, "staff") } };
+  const baseURL = readAppUrl();
+  const key = `${readEnv().databaseUrl}\n${secret}\n${baseURL}`;
+  if (opened?.key !== key) opened = { key, byKind: { member: createAuth(secret, baseURL, "member"), staff: createAuth(secret, baseURL, "staff") } };
   return opened.byKind[kind];
 }
 
