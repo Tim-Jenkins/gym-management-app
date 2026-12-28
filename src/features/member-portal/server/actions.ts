@@ -63,7 +63,9 @@ import {
   type WaitlistLeaveOutcome,
   waitlistLeaveResult,
 } from "../model";
-import { createAccount, keepAccountCookies, signInToAccount, signOutOfAccount } from "@/lib/server/auth";
+import { createAccount, keepAccountCookies, signOutOfAccount } from "@/lib/server/auth";
+import { signInWithinLimits } from "@/lib/server/sign-in-limit";
+import { SIGN_IN_LIMITED_MESSAGE } from "@/lib/sign-in-limit";
 import { requireMember } from "./signed-in-member";
 
 export async function signUp(_previous: SignUpResult, form: FormData): Promise<SignUpResult> {
@@ -80,8 +82,9 @@ export async function signUp(_previous: SignUpResult, form: FormData): Promise<S
 
 export async function signIn(_previous: SignInResult, form: FormData): Promise<SignInResult> {
   const fields = SignInFields.safeParse({ email: form.get("email"), password: form.get("password") });
-  if (!fields.success || !(await signInToAccount("member", fields.data.email, fields.data.password))) {
-    return { status: "refused", message: SIGN_IN_REFUSED_MESSAGE, enteredEmail: enteredText(form.get("email")) };
+  const outcome = fields.success ? await signInWithinLimits("member", fields.data.email, fields.data.password, new Date()) : "refused";
+  if (outcome !== "signed-in") {
+    return { status: "refused", message: outcome === "limited" ? SIGN_IN_LIMITED_MESSAGE : SIGN_IN_REFUSED_MESSAGE, enteredEmail: enteredText(form.get("email")) };
   }
   redirect(PORTAL_HOME_PATH);
 }

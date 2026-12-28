@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { signInToAccount, signOutOfAccount } from "@/lib/server/auth";
+import { signOutOfAccount } from "@/lib/server/auth";
+import { signInWithinLimits } from "@/lib/server/sign-in-limit";
+import { SIGN_IN_LIMITED_MESSAGE } from "@/lib/sign-in-limit";
 import {
   type AddStaffResult,
   duplicateStaffEmailMessage,
@@ -29,8 +31,9 @@ import { requireStaff } from "./signed-in-staff";
 
 export async function signInAsStaff(_previous: StaffSignInResult, form: FormData): Promise<StaffSignInResult> {
   const fields = SignInFields.safeParse({ email: form.get("email"), password: form.get("password") });
-  if (!fields.success || !(await signInToAccount("staff", fields.data.email, fields.data.password))) {
-    return { status: "refused", message: STAFF_SIGN_IN_REFUSED_MESSAGE, enteredEmail: enteredText(form.get("email")) };
+  const outcome = fields.success ? await signInWithinLimits("staff", fields.data.email, fields.data.password, new Date()) : "refused";
+  if (outcome !== "signed-in") {
+    return { status: "refused", message: outcome === "limited" ? SIGN_IN_LIMITED_MESSAGE : STAFF_SIGN_IN_REFUSED_MESSAGE, enteredEmail: enteredText(form.get("email")) };
   }
   redirect(STAFF_HOME_PATH);
 }

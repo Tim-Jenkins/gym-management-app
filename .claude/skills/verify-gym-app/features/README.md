@@ -17,6 +17,7 @@ Every user-facing feature, from the user's point of view. One file per feature.
 | Waitlist and promotion | [waitlist.md](waitlist.md) | `waitlist` |
 | Demo data | [demo-data.md](demo-data.md) | `demo-data` |
 | Member portal (sign in, sign out, who is signed in) | [member-portal.md](member-portal.md) | `member-portal` |
+| Sign-in limits (password guessing, member and staff sign-in) | [sign-in-limits.md](sign-in-limits.md) | `sign-in-limits` |
 | Member portal schedule (book, join a waitlist) | [portal-schedule.md](portal-schedule.md) | `portal-schedule` |
 | Member portal my bookings (cancel, leave a waitlist) | [portal-bookings.md](portal-bookings.md) | `portal-bookings` |
 | Member portal membership and class packs | [portal-membership.md](portal-membership.md) | `portal-membership` |
