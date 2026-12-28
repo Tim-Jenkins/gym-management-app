@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
@@ -50,8 +50,32 @@ export async function startPostgres({ dir, port, throwaway }) {
   return { port, url: (database) => databaseUrl(port, database), stop: () => stopPostgres(dir) };
 }
 
+export function runningPostgresPid(dir) {
+  const pidFile = path.join(dir, "postmaster.pid");
+  if (!existsSync(pidFile)) return null;
+  const pid = Number.parseInt(readFileSync(pidFile, "utf8"), 10);
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+  const { stdout } = spawnSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
+  return stdout.includes(`-D ${dir} `) ? pid : null;
+}
+
+export function stopPostgresWhenProcessExits(dir) {
+  const stopNow = () => {
+    const pid = runningPostgresPid(dir);
+    if (pid !== null) process.kill(pid, "SIGQUIT");
+  };
+  process.on("exit", stopNow);
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.on(signal, function stopThenLetTheSignalThrough() {
+      stopNow();
+      process.off(signal, stopThenLetTheSignalThrough);
+      if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+    });
+  }
+}
+
 export async function stopPostgres(dir) {
-  if (!existsSync(path.join(dir, "postmaster.pid"))) return;
+  if (runningPostgresPid(dir) === null) return;
   const { pg_ctl } = await binaries();
   execFileSync(pg_ctl, ["-D", dir, "-m", "immediate", "-w", "-t", "30", "stop"], { stdio: "ignore" });
 }
