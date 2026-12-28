@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const config: NextConfig = {
   reactStrictMode: true,
@@ -6,4 +7,11 @@ const config: NextConfig = {
   distDir: process.env["NEXT_DIST_DIR"] ?? ".next",
 };
 
-export default config;
+const canUploadToSentry = (process.env["SENTRY_AUTH_TOKEN"] ?? "") !== "";
+
+export default withSentryConfig(config, {
+  telemetry: false,
+  silent: !canUploadToSentry,
+  sourcemaps: { disable: !canUploadToSentry },
+  release: { create: canUploadToSentry, finalize: canUploadToSentry },
+});
