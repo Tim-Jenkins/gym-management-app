@@ -20,7 +20,7 @@ export function ScheduleSessionForm({ classTypes }: { readonly classTypes: reado
         Class type
         <select
           name="classTypeId"
-          value={classTypeId}
+          defaultValue=""
           onChange={(event) => {
             setClassTypeId(event.target.value);
           }}

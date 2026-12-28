@@ -10,6 +10,7 @@ import {
   type CancelSessionResult,
   cancellationRefusalMessage,
   type JoinWaitlistResult,
+  type LastDayEntered,
   type LeaveWaitlistResult,
   bookingsCountLabel,
   type MembershipLastDayResult,
@@ -129,14 +130,23 @@ export async function submitWaitlistLeave(_previous: LeaveWaitlistResult, form: 
   return { status: "left" };
 }
 
-const MISSING_MEMBER: MembershipLastDayResult = { status: "refused", message: "This member no longer exists." };
+const NOTHING_ENTERED: LastDayEntered = { lastDay: "", savedLastDay: "" };
 
-async function saveLastDay(memberId: string, lastDay: string | null): Promise<MembershipLastDayResult> {
+function missingMember(entered: LastDayEntered): MembershipLastDayResult {
+  return { status: "refused", message: "This member no longer exists.", entered };
+}
+
+function formText(form: FormData, name: string): string {
+  const value = form.get(name);
+  return typeof value === "string" ? value : "";
+}
+
+async function saveLastDay(memberId: string, lastDay: string | null, entered: LastDayEntered): Promise<MembershipLastDayResult> {
   const result = await changeMembershipLastDay(memberId, lastDay, new Date());
   if (!result.ok) {
     const member = await getMember(memberId);
-    if (result.reason === "missing-member" || member === undefined) return MISSING_MEMBER;
-    return { status: "refused", message: membershipChangeRefusalMessage(result.reason, member) };
+    if (result.reason === "missing-member" || member === undefined) return missingMember(entered);
+    return { status: "refused", message: membershipChangeRefusalMessage(result.reason, member), entered };
   }
   revalidatePath("/members");
   for (const id of new Set([memberId, ...result.promotedMemberIds])) revalidatePath(`/members/${id}`);
@@ -147,16 +157,17 @@ async function saveLastDay(memberId: string, lastDay: string | null): Promise<Me
 
 export async function submitMembershipLastDay(_previous: MembershipLastDayResult, form: FormData): Promise<MembershipLastDayResult> {
   await requireStaff();
+  const entered: LastDayEntered = { lastDay: formText(form, "lastDay"), savedLastDay: formText(form, "savedLastDay") };
   const memberId = MemberId.safeParse(form.get("memberId"));
-  if (!memberId.success) return MISSING_MEMBER;
-  const lastDay = parseMembershipDate(form.get("lastDay"));
-  if (lastDay === undefined) return { status: "refused", message: "Enter the last day" };
-  return saveLastDay(memberId.data, lastDay);
+  if (!memberId.success) return missingMember(entered);
+  const lastDay = parseMembershipDate(entered.lastDay);
+  if (lastDay === undefined) return { status: "refused", message: "Enter the last day", entered };
+  return saveLastDay(memberId.data, lastDay, entered);
 }
 
 export async function submitLastDayRemoval(_previous: MembershipLastDayResult, form: FormData): Promise<MembershipLastDayResult> {
   await requireStaff();
   const memberId = MemberId.safeParse(form.get("memberId"));
-  if (!memberId.success) return MISSING_MEMBER;
-  return saveLastDay(memberId.data, null);
+  if (!memberId.success) return missingMember(NOTHING_ENTERED);
+  return saveLastDay(memberId.data, null, NOTHING_ENTERED);
 }
