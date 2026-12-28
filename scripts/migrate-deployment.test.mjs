@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { MIGRATIONS_DIR, createDatabase, freePort, startPostgres } from "./database.mjs";
+import { MIGRATIONS_DIR, createDatabase, freePort, startPostgres, stopPostgresWhenProcessExits } from "./database.mjs";
 import { deploymentMigration } from "./migrate-deployment.mjs";
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "migrate-deployment.mjs");
@@ -49,6 +49,7 @@ describe("migrate-deployment: the build step", () => {
   let server;
   before(async () => {
     dir = mkdtempSync(path.join(os.tmpdir(), "gym-migrate-deployment-"));
+    stopPostgresWhenProcessExits(dir);
     server = await startPostgres({ dir, port: await freePort(), throwaway: true });
     await createDatabase(server.url("postgres"), "deployed");
   });
