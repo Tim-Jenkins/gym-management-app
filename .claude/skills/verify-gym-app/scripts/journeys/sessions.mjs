@@ -46,6 +46,22 @@ async function rowCells(page) {
   return cells;
 }
 
+async function shownInForm(form) {
+  return {
+    classType: await form.getByLabel("Class type").evaluate((select) => select.options[select.selectedIndex].text),
+    startsAt: await form.getByLabel("Starts at").inputValue(),
+    coach: await form.getByLabel("Coach").inputValue(),
+    capacity: await form.getByLabel("Capacity").inputValue(),
+  };
+}
+
+async function expectShown(form, expected, situation) {
+  const shown = await shownInForm(form);
+  expect(JSON.stringify(shown) === JSON.stringify(expected), `${situation}: the form shows ${JSON.stringify(shown)}, expected ${JSON.stringify(expected)}`);
+}
+
+const BLANK_FORM = { classType: "Choose a class type", startsAt: "", coach: "", capacity: "" };
+
 function storedByCoach(evidence, coach) {
   return evidence.readData("sessions").find((session) => session.coach === coach);
 }
@@ -83,15 +99,44 @@ export default {
     expect(evidence.readData("sessions").length === 0, "a blank form stored a session");
     await evidence.step("blank-form-refused");
 
-    await schedule(form, { classType: "Spin", startsAt: wallClock(daysFromNow(-1, 9, 0)), coach: "Ana", capacity: "0" });
+    const pastStart = wallClock(daysFromNow(-1, 9, 0));
+    await schedule(form, { classType: "Spin", startsAt: pastStart, coach: "Ana", capacity: "0" });
     await expectAlert(form, "Choose a start time in the future");
     await expectAlert(form, "Enter the capacity as a whole number of places above zero");
     expect(evidence.readData("sessions").length === 0, "a past start or zero capacity stored a session");
     await evidence.step("past-start-and-zero-capacity-refused");
 
+    evidence.note("form after a refused submission", await shownInForm(form));
+    await expectShown(form, { classType: "Spin", startsAt: pastStart, coach: "Ana", capacity: "0" }, "after a refused submission");
+    await evidence.step("refused-submission-keeps-what-was-entered");
+    await form.getByLabel("Class type").selectOption({ label: "Yoga" });
+    expect((await form.getByLabel("Capacity").inputValue()) === "12", "picking a class type after a refused submission did not pre-fill Yoga's default capacity of 12");
+
+    const heldPastStart = wallClock(daysFromNow(-2, 11, 0));
+    await withScriptsHeld(page, async (early, { holdScripts, releaseScripts }) => {
+      await signInAsStaffWith(early, baseUrl, STAFF);
+      holdScripts();
+      await early.goto(`${baseUrl}/sessions`, { waitUntil: "commit" });
+      const earlyForm = early.getByRole("form", { name: "Schedule session" });
+      const classType = earlyForm.getByLabel("Class type");
+      await classType.selectOption({ label: "Yoga" });
+      await earlyForm.getByLabel("Starts at").fill(heldPastStart);
+      await earlyForm.getByLabel("Coach").fill("Fern");
+      await earlyForm.getByLabel("Capacity").fill("7");
+      releaseScripts();
+      await waitForHydration(classType);
+      await earlyForm.getByRole("button", { name: "Schedule session" }).click();
+      await expectAlert(earlyForm, "Choose a start time in the future");
+      evidence.note("form after a refused submission filled in before the page's scripts ran", await shownInForm(earlyForm));
+      await expectShown(earlyForm, { classType: "Yoga", startsAt: heldPastStart, coach: "Fern", capacity: "7" }, "after a refused submission filled in before the page's scripts ran");
+    });
+    expect(evidence.readData("sessions").length === 0, "a past start filled in before the page's scripts ran stored a session");
+    await evidence.step("refused-before-scripts-ran-keeps-what-was-entered");
+
     const yogaStart = daysFromNow(2, 10, 0);
     await schedule(form, { classType: "Yoga", startsAt: wallClock(yogaStart), coach: " Ana ", capacity: "12" });
     await form.getByRole("status").filter({ hasText: "Scheduled Yoga" }).waitFor();
+    await expectShown(form, BLANK_FORM, "after a successful submission");
     const spinStart = daysFromNow(1, 18, 0);
     await schedule(form, { classType: "Spin", startsAt: wallClock(spinStart), coach: "Ben", capacity: "15" });
     await form.getByRole("status").filter({ hasText: "Scheduled Spin" }).waitFor();
