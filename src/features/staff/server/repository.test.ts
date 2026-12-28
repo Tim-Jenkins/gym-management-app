@@ -1,10 +1,18 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { listMembers, signUpMember } from "@/features/members";
+import { createAccount } from "@/lib/server/auth";
 import { accountCredentials, accounts, staffSetupLinks } from "@/lib/server/schema";
 import { databaseJoiningChanges } from "@/lib/server/store";
+import { createAccountsAtTheSameMoment } from "@/lib/server/test-accounts";
 import { setUpTestDatabase } from "@/lib/server/test-database";
 import { createStaffAccount, findUsableSetupLink, hashSetupToken, listStaffAccounts, removeStaffAccount, setPasswordWithSetupLink } from "./repository";
+
+vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(new Headers()),
+  cookies: () => Promise.resolve({ set: () => undefined }),
+}));
 
 setUpTestDatabase();
 
@@ -47,6 +55,28 @@ describe("creating a staff account", () => {
     await create();
     expect(await createStaffAccount({ name: "Other Jo", email: "jo@example.com" }, NOW)).toEqual({ ok: false, reason: "duplicate" });
     expect(await databaseJoiningChanges().select().from(staffSetupLinks)).toHaveLength(1);
+  });
+
+  it("gives the duplicate result, and stores no link, when a member signs up with the email at the same moment", async () => {
+    const [signedUp, created] = await createAccountsAtTheSameMoment(
+      () => signUpMember({ name: "Jo Member", email: "jo@example.com" }, () => createAccount({ name: "Jo Member", email: "jo@example.com", password: "a-good-password" })),
+      () => createStaffAccount({ name: "Jo Coach", email: "jo@example.com" }, NOW),
+    );
+    expect(signedUp.ok).toBe(true);
+    expect(created).toEqual({ ok: false, reason: "duplicate" });
+    expect(await databaseJoiningChanges().select().from(staffSetupLinks)).toEqual([]);
+    expect(await databaseJoiningChanges().select().from(accounts)).toMatchObject([{ email: "jo@example.com", kind: "member" }]);
+  });
+
+  it("makes a member signing up with the email at the same moment get the duplicate result, and stores no member", async () => {
+    const [created, signedUp] = await createAccountsAtTheSameMoment(
+      () => createStaffAccount({ name: "Jo Coach", email: "jo@example.com" }, NOW),
+      () => signUpMember({ name: "Jo Member", email: "jo@example.com" }, () => createAccount({ name: "Jo Member", email: "jo@example.com", password: "a-good-password" })),
+    );
+    expect(created.ok).toBe(true);
+    expect(signedUp).toEqual({ ok: false, reason: "duplicate" });
+    expect(await listMembers()).toEqual([]);
+    expect(await databaseJoiningChanges().select().from(accounts)).toMatchObject([{ email: "jo@example.com", kind: "staff" }]);
   });
 
   it("gives each account a different link", async () => {
