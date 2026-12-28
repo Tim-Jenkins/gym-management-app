@@ -399,7 +399,9 @@ export type LeaveWaitlistResult =
 export type MembershipLastDayResult =
   | { readonly status: "idle" }
   | { readonly status: "done"; readonly lastDay: string | null; readonly message: string }
-  | { readonly status: "refused"; readonly message: string };
+  | { readonly status: "refused"; readonly message: string; readonly entered: LastDayEntered };
+
+export type LastDayEntered = { readonly lastDay: string; readonly savedLastDay: string };
 
 export type CancelSessionResult =
   | { readonly status: "idle" }

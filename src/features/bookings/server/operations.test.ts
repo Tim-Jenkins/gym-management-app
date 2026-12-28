@@ -214,18 +214,24 @@ describe("a booking made at the same moment as the end", () => {
     }
   });
 
-  it("finishes alongside member writes without deadlocking", async () => {
+  it("finishes alongside member writes without deadlocking, in a state some order of them explains", async () => {
     const mia = await member("Mia");
     const later = await session("2030-03-10T18:00:00.000Z");
-    const results = await Promise.all([
+    const [ended, ben, booked, extended, cy] = await Promise.all([
       changeMembershipLastDay(mia.id, LAST_DAY, NOW),
       signUp("Ben"),
       bookMember(later.id, mia, NOW),
       changeMembershipLastDay(mia.id, "2030-03-20", NOW),
       signUp("Cy"),
     ]);
-    expect(results).toHaveLength(5);
-    expect((await getMember(mia.id))?.membership?.lastDay).toBe("2030-03-20");
+
+    expect([ended.ok, extended.ok]).toEqual([true, true]);
+    expect(["booked", "no-entitlement"]).toContain(booked.ok ? "booked" : booked.reason);
+    const signedUp = [ben, cy].flatMap((result) => (result.ok ? [result.member.id] : []));
+    expect(await Promise.all(signedUp.map(async (id) => (await getMember(id))?.name))).toEqual(["Ben", "Cy"]);
+    const lastDay = (await getMember(mia.id))?.membership?.lastDay ?? "";
+    expect([LAST_DAY, "2030-03-20"]).toContain(lastDay);
+    expect((await membershipBookingDates(mia.id)).filter((date) => date > lastDay)).toEqual([]);
   }, 5_000);
 });
 
