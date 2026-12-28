@@ -6,10 +6,6 @@ on:
   issue_comment:
     types: [created, edited, deleted]
 
-concurrency:
-  group: verdict-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
   pull-requests: read
@@ -23,29 +19,35 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Read the PR, its head and its comments
-        id: pr
+      - name: Take the check from the base branch, not from the PR
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         run: |
-          gh api "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}" > "$RUNNER_TEMP/pr.json"
-          echo "head=$(jq -r .head.sha "$RUNNER_TEMP/pr.json")" >> "$GITHUB_OUTPUT"
-          echo "base=$(jq -r .base.ref "$RUNNER_TEMP/pr.json")" >> "$GITHUB_OUTPUT"
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" --jq '.[] | {body, author_association, updated_at} | @json' > "$RUNNER_TEMP/comments.jsonl"
-          git fetch -q origin "+refs/pull/${NUMBER}/head:refs/remotes/pr/head"
-      - name: Take the check from the base branch, not from the PR
-        env:
-          BASE_REF: ${{ steps.pr.outputs.base }}
-        run: |
+          BASE_REF=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}" --jq .base.ref)
           git fetch -q origin "${BASE_REF}"
           git show "origin/${BASE_REF}:scripts/check-verdict.mjs" > "$RUNNER_TEMP/check-verdict.mjs"
       - name: Record whether a verifier verdict covers the head
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_REF: ${{ steps.pr.outputs.base }}
-          HEAD_SHA: ${{ steps.pr.outputs.head }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
         run: |
-          if output=$(node "$RUNNER_TEMP/check-verdict.mjs" "origin/${BASE_REF}" "$HEAD_SHA" "$RUNNER_TEMP/comments.jsonl"); then state=success; else state=failure; fi
-          echo "$output"
-          gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" -f state="$state" -f context=verdict -f description="$(echo "$output" | sed 's/^check-verdict: //' | cut -c1-139)" > /dev/null
+          snapshot() {
+            gh api "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}" > "$RUNNER_TEMP/pr.json"
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}/comments" --jq '.[] | {body, author_association, updated_at} | @json' > "$RUNNER_TEMP/comments.jsonl"
+            jq -r '.head.sha + " " + .base.ref' "$RUNNER_TEMP/pr.json"
+            sha256sum "$RUNNER_TEMP/comments.jsonl" | cut -d' ' -f1
+          }
+          seen=""
+          for attempt in 1 2 3 4 5; do
+            state_now=$(snapshot)
+            [ "$state_now" = "$seen" ] && exit 0
+            seen="$state_now"
+            HEAD_SHA=$(jq -r .head.sha "$RUNNER_TEMP/pr.json")
+            BASE_REF=$(jq -r .base.ref "$RUNNER_TEMP/pr.json")
+            git fetch -q origin "+refs/pull/${NUMBER}/head:refs/remotes/pr/head" "${BASE_REF}"
+            if output=$(node "$RUNNER_TEMP/check-verdict.mjs" "origin/${BASE_REF}" "$HEAD_SHA" "$RUNNER_TEMP/comments.jsonl"); then state=success; else state=failure; fi
+            echo "$output"
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" -f state="$state" -f context=verdict -f description="$(echo "$output" | sed 's/^check-verdict: //' | cut -c1-139)" > /dev/null
+          done
+          echo "the PR kept changing while recording its verdict; a later run records the rest" >&2
