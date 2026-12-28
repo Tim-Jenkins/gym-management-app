@@ -2,6 +2,7 @@ import "server-only";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { readAppUrl } from "@/lib/server/env";
 import { setUpTestDatabase } from "@/lib/server/test-database";
 import { createStaffAccount, findUsableSetupLink, listStaffAccounts, setPasswordWithSetupLink } from "./repository";
 
@@ -13,9 +14,18 @@ beforeAll(() => {
 
 const COMMAND = path.resolve(import.meta.dirname, "../../../../scripts/create-first-staff.mjs");
 
+const ADDRESS_SETTINGS = ["BETTER_AUTH_URL", "VERCEL_BRANCH_URL", "VERCEL_URL"] as const;
+
+type AddressSettings = Partial<Record<(typeof ADDRESS_SETTINGS)[number], string>>;
+
 function createFirstStaff(...args: string[]) {
-  const env = { ...process.env, BETTER_AUTH_URL: "https://gym.example.com/" };
-  Reflect.deleteProperty(env, "DATABASE_URL_UNPOOLED");
+  return createFirstStaffAt({ BETTER_AUTH_URL: "https://gym.example.com/" }, ...args);
+}
+
+function createFirstStaffAt(address: AddressSettings, ...args: string[]) {
+  const env = { ...process.env };
+  for (const name of ["DATABASE_URL_UNPOOLED", "PORT", ...ADDRESS_SETTINGS]) Reflect.deleteProperty(env, name);
+  Object.assign(env, address);
   const ran = spawnSync(process.execPath, [COMMAND, ...args], { encoding: "utf8", env });
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
 }
@@ -50,6 +60,26 @@ describe("npm run create-first-staff", () => {
     expect(ran.status).toBe(1);
     expect(ran.stderr).toContain("a staff account already exists");
     expect((await listStaffAccounts(new Date())).map((account) => account.email)).toEqual(["sam@example.com"]);
+  });
+
+  it.each<AddressSettings>([
+    { BETTER_AUTH_URL: "https://gym.example.com/api/auth", VERCEL_BRANCH_URL: "gym-git-main.vercel.app" },
+    { VERCEL_BRANCH_URL: "gym-git-a-branch.vercel.app", VERCEL_URL: "gym-abc123.vercel.app" },
+    { VERCEL_URL: "gym-abc123.vercel.app" },
+    {},
+  ])("prints a link on the address the app uses, given %j", (address) => {
+    vi.stubEnv("PORT", undefined);
+    for (const name of ADDRESS_SETTINGS) vi.stubEnv(name, address[name]);
+    const ran = createFirstStaffAt(address, "--name", "Jo", "--email", "jo@example.com");
+    expect(ran.status).toBe(0);
+    expect(/\n(\S+)\/setup\/[\w-]+\n/.exec(ran.stdout)?.[1]).toBe(readAppUrl());
+  });
+
+  it("refuses a BETTER_AUTH_URL that isn't an address, before creating anything", async () => {
+    const ran = createFirstStaffAt({ BETTER_AUTH_URL: "gym.example.com" }, "--name", "Jo", "--email", "jo@example.com");
+    expect(ran.status).toBe(1);
+    expect(ran.stderr).toContain("BETTER_AUTH_URL must be the app's public address");
+    expect(await listStaffAccounts(new Date())).toEqual([]);
   });
 
   it("refuses a missing name or a bad email", async () => {

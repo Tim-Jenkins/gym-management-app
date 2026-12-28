@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { signOutOfAccount } from "@/lib/server/auth";
+import { readAppUrl } from "@/lib/server/env";
 import { signInWithinLimits } from "@/lib/server/sign-in-limit";
 import { SIGN_IN_LIMITED_MESSAGE } from "@/lib/sign-in-limit";
 import {
@@ -51,13 +51,6 @@ export async function setUpStaffPassword(token: string, _previous: SetupPassword
   return { status: "done" };
 }
 
-async function appOrigin(): Promise<string> {
-  const requestHeaders = await headers();
-  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "localhost:3000";
-  const protocol = requestHeaders.get("x-forwarded-proto") ?? "http";
-  return `${protocol}://${host}`;
-}
-
 export async function submitNewStaffAccount(_previous: AddStaffResult, form: FormData): Promise<AddStaffResult> {
   await requireStaff();
   const entered = { name: enteredText(form.get("name")), email: enteredText(form.get("email")) };
@@ -66,7 +59,7 @@ export async function submitNewStaffAccount(_previous: AddStaffResult, form: For
   const created = await createStaffAccount(parsed.value, new Date());
   if (!created.ok) return { status: "duplicate", message: duplicateStaffEmailMessage(parsed.value.email), entered };
   revalidatePath(STAFF_ACCOUNTS_PATH);
-  return { status: "added", name: created.account.name, setupLink: `${await appOrigin()}${setupLinkPath(created.token)}`, expires: formatExpiry(created.expiresAt) };
+  return { status: "added", name: created.account.name, setupLink: `${readAppUrl()}${setupLinkPath(created.token)}`, expires: formatExpiry(created.expiresAt) };
 }
 
 export async function submitStaffRemoval(accountId: string): Promise<RemoveStaffResult> {
