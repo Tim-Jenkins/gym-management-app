@@ -1,12 +1,12 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { getMemberForAccount, type Member } from "@/features/members";
-import { signedInAccountId } from "@/lib/server/auth";
+import { signedInAccount } from "@/lib/server/auth";
 import { PORTAL_PATH } from "../model";
 
 export async function currentMember(): Promise<Member | undefined> {
-  const accountId = await signedInAccountId();
-  return accountId === undefined ? undefined : getMemberForAccount(accountId);
+  const account = await signedInAccount("member");
+  return account === undefined ? undefined : getMemberForAccount(account.id);
 }
 
 export async function requireMember(): Promise<Member> {

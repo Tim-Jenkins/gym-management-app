@@ -12,6 +12,7 @@
     "start": "next start",
     "db:generate": "NODE_OPTIONS=--conditions=react-server drizzle-kit generate",
     "db:migrate": "node scripts/migrate.mjs",
+    "create-first-staff": "node scripts/create-first-staff.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",

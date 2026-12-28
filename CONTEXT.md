@@ -27,7 +27,7 @@ Creating an account and its member together through the member portal. The only 
 _Avoid_: Registering, onboarding
 
 **Staff portal**:
-The part of the app staff use to run the studio: members, class types, sessions and everyone's bookings.
+The part of the app staff use to run the studio: members, class types, sessions and everyone's bookings. Only someone signed in with a staff account can use it, including adding and removing staff accounts.
 _Avoid_: Admin, back office, dashboard
 
 **Member portal**:

@@ -1,5 +1,6 @@
 import { isoDateInDays } from "./lib/studio-clock.mjs";
 import { signUp, startMembershipAsStaff } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -25,8 +26,9 @@ async function addMember(page, baseUrl, evidence, { name, email, plan, startsOn 
 
 export default {
   description: "Empty state and no count on a fresh gym; members who sign up in the portal list newest first, counted, with membership, start date and status, and survive a reload.",
-  covers: ["src/features/members/", "src/app/(staff-portal)/members/"],
-  async run({ page, baseUrl, evidence }) {
+  covers: ["src/features/members/", "src/app/(staff-portal)/(signed-in)/members/"],
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     await page.goto(`${baseUrl}/members`);
     expect(evidence.readData("members").length === 0, "run should start this journey with an empty gym");
     await page.getByTestId("members-empty").waitFor();

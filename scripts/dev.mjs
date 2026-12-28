@@ -13,6 +13,7 @@ async function localDatabase() {
   const { rowCount } = await withClient(server.url("postgres"), (client) => client.query("select 1 from pg_database where datname = $1", [DATABASE]));
   if (rowCount === 0) await createDatabase(server.url("postgres"), DATABASE);
   process.stdout.write(`dev: local Postgres in ${dir} on port ${server.port}\n`);
+  process.stdout.write(`dev: the staff portal needs a staff account. Create the first one with: DATABASE_URL=${server.url(DATABASE)} npm run create-first-staff -- --name "Your Name" --email you@example.com\n`);
   return { url: server.url(DATABASE), stop: server.stop };
 }
 

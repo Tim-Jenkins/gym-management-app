@@ -14,16 +14,21 @@ function calendarDate(name: string) {
   return date(name, { mode: "string" });
 }
 
-export const accounts = pgTable("accounts", {
-  seq: insertionOrder(),
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  email: text("email").notNull().unique(),
-  emailVerified: boolean("email_verified").notNull(),
-  image: text("image"),
-  createdAt: instant("created_at").notNull(),
-  updatedAt: instant("updated_at").notNull(),
-});
+export const accounts = pgTable(
+  "accounts",
+  {
+    seq: insertionOrder(),
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull().unique(),
+    emailVerified: boolean("email_verified").notNull(),
+    image: text("image"),
+    createdAt: instant("created_at").notNull(),
+    updatedAt: instant("updated_at").notNull(),
+    kind: text("kind").notNull().default("member"),
+  },
+  (table) => [check("accounts_kind_is_known", sql`${table.kind} in ('member', 'staff')`)],
+);
 
 export const accountSessions = pgTable(
   "account_sessions",
@@ -78,6 +83,21 @@ export const accountVerifications = pgTable(
     updatedAt: instant("updated_at").notNull(),
   },
   (table) => [index("account_verifications_identifier_idx").on(table.identifier)],
+);
+
+export const staffSetupLinks = pgTable(
+  "staff_setup_links",
+  {
+    seq: insertionOrder(),
+    id: uuid("id").primaryKey(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: instant("expires_at").notNull(),
+    createdAt: instant("created_at").notNull(),
+  },
+  (table) => [index("staff_setup_links_account_id_idx").on(table.accountId)],
 );
 
 export const members = pgTable(

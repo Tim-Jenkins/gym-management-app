@@ -1,5 +1,6 @@
 import { daysFromNow, studioDate, wallClock } from "./lib/studio-clock.mjs";
 import { addMember } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -96,8 +97,9 @@ function storedBookings(evidence, session) {
 export default {
   description:
     "Bookings: book on a membership or a credit, refuse with no entitlement / already booked / full / cancelled / started, cancel before the cutoff (credit back) and after it (credit forfeited), refuse a cancel once the session has started, cancel a session (every booking cancelled, credits back), and session edits limited by bookings.",
-  covers: ["src/features/bookings/", "src/app/(staff-portal)/sessions/[id]/"],
-  async run({ page, baseUrl, evidence }) {
+  covers: ["src/features/bookings/", "src/app/(staff-portal)/(signed-in)/sessions/[id]/"],
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     const today = studioDate(new Date());
     await addClassType(page, baseUrl);
     const mia = await addMember(page, baseUrl, evidence, { name: "Mia Lee", email: "mia@example.com", membershipStartsOn: today, credits: 1 });

@@ -1,5 +1,6 @@
 import { clockTime, expectServerInStudioTimeZone, studioDate } from "./lib/studio-clock.mjs";
 import { signUp } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -7,8 +8,9 @@ function expect(condition, message) {
 
 export default {
   description: "Demo data: an empty gym offers it on the home page; two tabs pressing it at once load it exactly once (the other is refused); it fills members, class types, a past week and two weeks ahead of sessions, bookings (past, upcoming, one inside the cutoff), a full session with a waitlist that promotes on cancelling, class packs (one nearly used up) and a membership with a last day next week, all obeying the domain rules; and the offer goes away.",
-  covers: ["src/features/demo-data/", "src/app/(staff-portal)/page.tsx"],
-  async run({ page, baseUrl, evidence }) {
+  covers: ["src/features/demo-data/", "src/app/(staff-portal)/(signed-in)/page.tsx"],
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     await expectServerInStudioTimeZone(baseUrl);
     await page.goto(baseUrl);
     const form = page.getByRole("form", { name: "Load demo data" });

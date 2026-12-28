@@ -1,5 +1,6 @@
 import { daysFromNow, expectServerInStudioTimeZone, studioDate, wallClock } from "./lib/studio-clock.mjs";
 import { addMember, signInAs } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -152,7 +153,8 @@ export default {
   description:
     "Member portal 'Membership' at phone size: shows the member's plan, start date and last day, and each class pack's credits left. The member switches plan, ends the membership (the server previews 'This cancels N bookings after <date>' and changes nothing until they confirm; the confirmed result gives the real count), moves the last day earlier (cancelling more and promoting the waitlist, as staff see) or later, removes it, starts a membership, and buys a class pack of 1 to 50 credits, all with the staff rules and only for the signed-in member.",
   covers: ["src/features/member-portal/", "src/app/(member-portal)/", "src/features/bookings/", "src/features/members/", "src/features/class-packs/"],
-  async run({ page, baseUrl, evidence }) {
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     await expectServerInStudioTimeZone(baseUrl);
     const today = studioDate(new Date());
     const yesterday = studioDate(daysFromNow(-1, 12, 0));

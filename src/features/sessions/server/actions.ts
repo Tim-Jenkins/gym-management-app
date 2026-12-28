@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import { ClassTypeId, findClassType } from "@/features/class-types";
 import { formatStart, parseNewSession, type ScheduleSessionResult } from "../model";
 import { addSession } from "./repository";
+import { requireStaff } from "@/features/staff";
 
 export async function submitNewSession(_previous: ScheduleSessionResult, form: FormData): Promise<ScheduleSessionResult> {
+  await requireStaff();
   const parsed = parseNewSession(
     {
       classTypeId: form.get("classTypeId"),

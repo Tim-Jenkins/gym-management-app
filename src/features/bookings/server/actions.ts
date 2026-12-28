@@ -27,6 +27,7 @@ import {
   joinWaitlist,
   leaveWaitlistEntry,
 } from "./operations";
+import { requireStaff } from "@/features/staff";
 
 function refreshSession(sessionId: string): void {
   revalidatePath("/sessions");
@@ -34,6 +35,7 @@ function refreshSession(sessionId: string): void {
 }
 
 export async function submitBooking(sessionId: string, _previous: BookResult, form: FormData): Promise<BookResult> {
+  await requireStaff();
   const id = SessionId.safeParse(sessionId);
   const memberId = form.get("memberId");
   const member = typeof memberId === "string" && memberId !== "" ? await getMember(memberId) : undefined;
@@ -49,6 +51,7 @@ export async function submitBooking(sessionId: string, _previous: BookResult, fo
 }
 
 export async function submitBookingCancellation(bookingId: string): Promise<CancelBookingResult> {
+  await requireStaff();
   const id = BookingId.safeParse(bookingId);
   if (!id.success) return { status: "refused", message: "This booking no longer exists." };
   const result = await cancelBooking(id.data, new Date());
@@ -69,6 +72,7 @@ const sessionCancellationRefusals: Record<"missing" | "already-cancelled" | "sta
 };
 
 export async function submitSessionCancellation(sessionId: string): Promise<CancelSessionResult> {
+  await requireStaff();
   const id = SessionId.safeParse(sessionId);
   if (!id.success) return { status: "refused", message: "This session no longer exists." };
   const result = await cancelSessionAndBookings(id.data, new Date());
@@ -81,6 +85,7 @@ export async function submitSessionCancellation(sessionId: string): Promise<Canc
 }
 
 export async function submitSessionChanges(_previous: EditSessionResult, form: FormData): Promise<EditSessionResult> {
+  await requireStaff();
   const id = SessionId.safeParse(form.get("sessionId"));
   if (!id.success) return { status: "missing" };
   const result = await editSessionWithBookings(
@@ -96,6 +101,7 @@ export async function submitSessionChanges(_previous: EditSessionResult, form: F
 }
 
 export async function submitWaitlistJoin(sessionId: string, _previous: JoinWaitlistResult, form: FormData): Promise<JoinWaitlistResult> {
+  await requireStaff();
   const id = SessionId.safeParse(sessionId);
   const memberId = form.get("memberId");
   const member = typeof memberId === "string" && memberId !== "" ? await getMember(memberId) : undefined;
@@ -110,6 +116,7 @@ export async function submitWaitlistJoin(sessionId: string, _previous: JoinWaitl
 }
 
 export async function submitWaitlistLeave(entryId: string): Promise<LeaveWaitlistResult> {
+  await requireStaff();
   const id = WaitlistEntryId.safeParse(entryId);
   if (!id.success) return { status: "refused", message: "This waitlist entry no longer exists." };
   const result = await leaveWaitlistEntry(id.data, new Date());
@@ -137,11 +144,13 @@ async function saveLastDay(memberId: string, lastDay: string | null): Promise<Me
 }
 
 export async function submitMembershipLastDay(memberId: string, _previous: MembershipLastDayResult, form: FormData): Promise<MembershipLastDayResult> {
+  await requireStaff();
   const lastDay = parseMembershipDate(form.get("lastDay"));
   if (lastDay === undefined) return { status: "refused", message: "Enter the last day" };
   return saveLastDay(memberId, lastDay);
 }
 
 export async function submitLastDayRemoval(memberId: string): Promise<MembershipLastDayResult> {
+  await requireStaff();
   return saveLastDay(memberId, null);
 }

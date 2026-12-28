@@ -1,3 +1,5 @@
+import { signInAsStaff } from "./lib/staff.mjs";
+
 function expect(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -18,8 +20,9 @@ async function expectAlert(form, text) {
 
 export default {
   description: "Class types: empty state, add Spin with duration and capacity, field errors for bad input, case-insensitive duplicate refused, list survives a reload.",
-  covers: ["src/features/class-types/", "src/app/(staff-portal)/class-types/"],
-  async run({ page, baseUrl, evidence }) {
+  covers: ["src/features/class-types/", "src/app/(staff-portal)/(signed-in)/class-types/"],
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     await page.goto(`${baseUrl}/class-types`);
     await page.getByRole("heading", { level: 1, name: "Class types" }).waitFor();
     expect(evidence.readData("class-types").length === 0, "run should start this journey with no class types");

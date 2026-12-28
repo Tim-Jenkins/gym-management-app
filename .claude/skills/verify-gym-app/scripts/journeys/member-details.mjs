@@ -1,5 +1,6 @@
 import { isoDateInDays } from "./lib/studio-clock.mjs";
 import { signUp, startMembershipAsStaff } from "./lib/members.mjs";
+import { signInAsStaff } from "./lib/staff.mjs";
 
 function expect(condition, message) {
   if (!condition) throw new Error(message);
@@ -15,8 +16,9 @@ async function text(page, testId) {
 
 export default {
   description: "A member's name in the list opens their page, which shows their membership, start date and whether it is active.",
-  covers: ["src/features/members/", "src/app/(staff-portal)/members/"],
-  async run({ page, baseUrl, evidence }) {
+  covers: ["src/features/members/", "src/app/(staff-portal)/(signed-in)/members/"],
+  async run({ page, baseUrl, databaseUrl, evidence }) {
+    await signInAsStaff({ page, baseUrl, databaseUrl });
     const startsOn = isoDateInDays(10);
     const katherine = await signUp(page, baseUrl, evidence, { name: "Katherine Johnson", email: "katherine@example.com" });
     await startMembershipAsStaff(page, baseUrl, katherine, { plan: "annual", startsOn });
