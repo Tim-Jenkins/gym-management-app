@@ -40,10 +40,11 @@ function fail(message) {
 
 function keepLaunchLog(file) {
   const dir = path.join(EVIDENCE_DIR, `${stamp()}-launch-failed`);
+  if (!existsSync(file)) return "no log was written";
   mkdirSync(dir, { recursive: true });
   const kept = path.join(dir, path.basename(file));
-  if (existsSync(file)) copyFileSync(file, kept);
-  return path.relative(ROOT, kept);
+  copyFileSync(file, kept);
+  return `Log: ${path.relative(ROOT, kept)}`;
 }
 
 function stamp() {
@@ -120,7 +121,7 @@ async function launch({ handOver }) {
   } catch (error) {
     const kept = keepLaunchLog(path.join(databaseDir, "server.log"));
     await cleanup(runId);
-    fail(`could not start this instance's Postgres (${error.message}). Log: ${kept}`);
+    fail(`could not start this instance's Postgres (${error.message}). ${kept}`);
   }
   const child = spawn("npx", ["next", "dev", "--port", String(port), "--hostname", "127.0.0.1"], {
     cwd: ROOT,
@@ -140,7 +141,7 @@ async function launch({ handOver }) {
 
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    if (!isAlive(child.pid)) fail(`server exited during startup. Log: ${keepLaunchLog(instance.log)}`);
+    if (!isAlive(child.pid)) fail(`server exited during startup. ${keepLaunchLog(instance.log)}`);
     try {
       const body = await health(instance);
       if (body.ok === true && body.buildId === instance.buildId) {
@@ -160,8 +161,9 @@ async function launch({ handOver }) {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
+  const kept = keepLaunchLog(instance.log);
   await cleanup(runId);
-  fail(`server not ready after ${READY_TIMEOUT_MS / 1000}s. Log: ${keepLaunchLog(instance.log)}`);
+  fail(`server not ready after ${READY_TIMEOUT_MS / 1000}s. ${kept}`);
 }
 
 async function doctor(runId) {
@@ -270,7 +272,7 @@ function signalGroup(pid, signal) {
 
 function isRunServerGroup({ pid, port }) {
   if (!pid) return false;
-  const { stdout } = spawnSync("ps", ["-Ao", "pgid=,command="], { encoding: "utf8" });
+  const { stdout } = spawnSync("ps", ["-ww", "-Ao", "pgid=,command="], { encoding: "utf8" });
   return stdout.split("\n").some((line) => {
     const [group, ...command] = line.trim().split(/\s+/);
     return Number(group) === pid && `${command.join(" ")} `.includes(`next dev --port ${port} `);

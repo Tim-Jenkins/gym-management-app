@@ -44,7 +44,7 @@ export function databaseUrl(port, database) {
 export async function startPostgres({ dir, port, throwaway }) {
   const { initdb, pg_ctl } = await binaries();
   if (!existsSync(path.join(dir, "PG_VERSION"))) {
-    execFileSync(initdb, ["-D", dir, "-U", "postgres", "-A", "trust", "-E", "UTF8", "--no-locale", "--no-instructions"], { stdio: "ignore" });
+    execFileSync(initdb, ["-D", dir, "-U", "postgres", "-A", "trust", "-E", "UTF8", "--no-locale", "--no-instructions"], { stdio: ["ignore", "ignore", "pipe"] });
   }
   execFileSync(pg_ctl, ["-D", dir, "-l", path.join(dir, "server.log"), "-o", serverOptions({ port, throwaway }), "-w", "-t", "60", "start"], { stdio: "ignore" });
   return { port, url: (database) => databaseUrl(port, database), stop: () => stopPostgres(dir) };
@@ -55,7 +55,7 @@ export function runningPostgresPid(dir) {
   if (!existsSync(pidFile)) return null;
   const pid = Number.parseInt(readFileSync(pidFile, "utf8"), 10);
   if (!Number.isInteger(pid) || pid <= 0) return null;
-  const { stdout } = spawnSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
+  const { stdout } = spawnSync("ps", ["-ww", "-p", String(pid), "-o", "command="], { encoding: "utf8" });
   return stdout.includes(`-D ${dir} `) ? pid : null;
 }
 
