@@ -82,6 +82,8 @@ Each rule is enforced by a check, not by this file. If a rule here has no enforc
 
 - Enforce rules on the code, in lint, types, tests and CI. Hooks give feedback; they aren't a security boundary. Don't add hooks that parse or police shell commands.
 
+- Parallel agents never share files: a builder keeps its PR body and logs in its own worktree's `.verify/`, and a verifier works in a worktree of its own, never the builder's (written into `.claude/agents/builder.md` and `verifier.md`). Mistake: builders writing `pr-body.md` in a shared scratchpad overwrote each other's PR bodies, and a verifier run inside a builder's worktree mixed its servers and evidence with the builder's.
+
 - Fix the root cause. A guard or retry around a symptom is not a fix.
 - Tests check behaviour users can observe, not internals. Delete a test that can't fail.
 - Don't block on the operator for reversible decisions: decide and note it in the PR. Ask only for one-way doors.
