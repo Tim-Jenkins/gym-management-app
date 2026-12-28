@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -36,6 +36,14 @@ function log(message) {
 function fail(message) {
   process.stderr.write(`verify: ${message}\n`);
   process.exit(1);
+}
+
+function keepLaunchLog(file) {
+  const dir = path.join(EVIDENCE_DIR, `${stamp()}-launch-failed`);
+  mkdirSync(dir, { recursive: true });
+  const kept = path.join(dir, path.basename(file));
+  if (existsSync(file)) copyFileSync(file, kept);
+  return path.relative(ROOT, kept);
 }
 
 function stamp() {
@@ -110,8 +118,9 @@ async function launch({ handOver }) {
     instance.databaseUrl = database.url("gym");
     await migrate(instance.databaseUrl);
   } catch (error) {
+    const kept = keepLaunchLog(path.join(databaseDir, "server.log"));
     await cleanup(runId);
-    fail(`could not start this instance's Postgres (${error.message}). Log: ${path.join(databaseDir, "server.log")}`);
+    fail(`could not start this instance's Postgres (${error.message}). Log: ${kept}`);
   }
   const child = spawn("npx", ["next", "dev", "--port", String(port), "--hostname", "127.0.0.1"], {
     cwd: ROOT,
@@ -131,7 +140,7 @@ async function launch({ handOver }) {
 
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    if (!isAlive(child.pid)) fail(`server exited during startup. Log: ${instance.log}`);
+    if (!isAlive(child.pid)) fail(`server exited during startup. Log: ${keepLaunchLog(instance.log)}`);
     try {
       const body = await health(instance);
       if (body.ok === true && body.buildId === instance.buildId) {
@@ -152,7 +161,7 @@ async function launch({ handOver }) {
     }
   }
   await cleanup(runId);
-  fail(`server not ready after ${READY_TIMEOUT_MS / 1000}s. Log: ${instance.log}`);
+  fail(`server not ready after ${READY_TIMEOUT_MS / 1000}s. Log: ${keepLaunchLog(instance.log)}`);
 }
 
 async function doctor(runId) {
@@ -259,6 +268,15 @@ function signalGroup(pid, signal) {
   }
 }
 
+function isRunServerGroup({ pid, port }) {
+  if (!pid) return false;
+  const { stdout } = spawnSync("ps", ["-Ao", "pgid=,command="], { encoding: "utf8" });
+  return stdout.split("\n").some((line) => {
+    const [group, ...command] = line.trim().split(/\s+/);
+    return Number(group) === pid && `${command.join(" ")} `.includes(`next dev --port ${port} `);
+  });
+}
+
 async function stopGroup(pid) {
   if (!signalGroup(pid, "SIGTERM")) {
     if (isAlive(pid)) process.kill(pid, "SIGTERM");
@@ -293,8 +311,10 @@ function sleepSync(ms) {
 
 function stopOwnedRunsNow() {
   for (const id of ownedRuns) {
-    const { pid, databaseDir } = JSON.parse(readFileSync(instancePath(id), "utf8"));
-    if (pid) signalGroup(pid, "SIGKILL");
+    if (!existsSync(instancePath(id))) continue;
+    const instance = JSON.parse(readFileSync(instancePath(id), "utf8"));
+    const { databaseDir } = instance;
+    if (isRunServerGroup(instance)) signalGroup(instance.pid, "SIGKILL");
     const postgresPid = runningPostgresPid(databaseDir);
     if (postgresPid !== null) process.kill(postgresPid, "SIGQUIT");
     const deadline = Date.now() + STOP_TIMEOUT_MS;
@@ -312,8 +332,9 @@ async function cleanup(target) {
   for (const id of runsToClean(target)) {
     const file = instancePath(id);
     if (existsSync(file)) {
-      const { pid, databaseDir } = JSON.parse(readFileSync(file, "utf8"));
-      if (pid) await stopGroup(pid);
+      const instance = JSON.parse(readFileSync(file, "utf8"));
+      const { databaseDir } = instance;
+      if (isRunServerGroup(instance)) await stopGroup(instance.pid);
       if (databaseDir) await stopPostgres(databaseDir);
     }
     rmSync(path.join(RUNS_DIR, id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
