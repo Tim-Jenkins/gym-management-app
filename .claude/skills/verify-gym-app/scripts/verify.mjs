@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { constants } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createDatabase, emptyAllTables, freePort, migrate, startPostgres, stopPostgres } from "../../../../scripts/database.mjs";
+import { createDatabase, emptyAllTables, freePort, migrate, runningPostgresPid, startPostgres, stopPostgres } from "../../../../scripts/database.mjs";
 import { JOURNEYS_DIR, journeyNames, validateJourney } from "./coverage.mjs";
 
 const SKILL_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -22,7 +23,8 @@ const USAGE = `usage: npm run verify -- <command>
   launch                 start an isolated instance; prints its run id
   doctor [run-id]        is this instance worth driving?
   drive <journey|path.mjs> [run-id]   a path drives a scratch journey, e.g. .verify/scratch/x.mjs
-  cleanup [run-id|all]   stop instances this tool started; evidence is kept
+  cleanup [run-id|all]   stop instances this tool started; evidence is kept. With no
+                         run id: the latest, and any whose verify process has gone
   audit <base>           list journey assertions removed since <base> (for the verifier)
 
 run gives every journey an empty gym; drive keeps whatever data the instance has.`;
@@ -82,7 +84,7 @@ async function health(instance) {
   return response.json();
 }
 
-async function launch() {
+async function launch({ handOver }) {
   const runId = `${stamp()}-${process.pid}`;
   const runDir = path.join(RUNS_DIR, runId);
   const databaseDir = path.join(runDir, "postgres");
@@ -97,9 +99,11 @@ async function launch() {
     databaseUrl: undefined,
     buildId: `verify-${runId}`,
     log: path.join(runDir, "server.log"),
+    ownerPid: process.pid,
     startedAt: new Date().toISOString(),
   };
   writeFileSync(instancePath(runId), JSON.stringify(instance, null, 2));
+  ownedRuns.add(runId);
   try {
     const database = await startPostgres({ dir: databaseDir, port: databasePort, throwaway: true });
     await createDatabase(database.url("postgres"), "gym");
@@ -134,6 +138,11 @@ async function launch() {
         if (!page.ok) throw new Error(`/members returned HTTP ${page.status}`);
         untouchTsconfig();
         child.unref();
+        if (handOver) {
+          instance.ownerPid = null;
+          writeFileSync(instancePath(runId), JSON.stringify(instance, null, 2));
+          ownedRuns.delete(runId);
+        }
         log(`launched ${runId} at ${instance.url} (database: ${instance.databaseUrl})`);
         return instance;
       }
@@ -184,7 +193,7 @@ async function openBrowser() {
     fail("playwright is not installed. Run `npm install`.");
   }
   try {
-    return await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
+    return await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false });
   } catch (error) {
     fail(`could not start Chromium (${error.message.split("\n")[0]}). Run \`npx playwright install chromium\`, or set CHROME_PATH.`);
   }
@@ -260,9 +269,46 @@ async function stopGroup(pid) {
   while (signalGroup(pid, 0)) await new Promise((resolve) => setTimeout(resolve, 100));
 }
 
+function orphanedRunIds() {
+  if (!existsSync(RUNS_DIR)) return [];
+  return readdirSync(RUNS_DIR).filter((id) => {
+    if (!existsSync(instancePath(id))) return false;
+    const { ownerPid } = JSON.parse(readFileSync(instancePath(id), "utf8"));
+    return typeof ownerPid === "number" && !isAlive(ownerPid);
+  });
+}
+
+function runsToClean(target) {
+  if (target === "all") return existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : [];
+  if (target) return [target];
+  return [...new Set([latestRunId(), ...orphanedRunIds()].filter(Boolean))];
+}
+
+const ownedRuns = new Set();
+
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function stopOwnedRunsNow() {
+  for (const id of ownedRuns) {
+    const { pid, databaseDir } = JSON.parse(readFileSync(instancePath(id), "utf8"));
+    if (pid) signalGroup(pid, "SIGKILL");
+    const postgresPid = runningPostgresPid(databaseDir);
+    if (postgresPid !== null) process.kill(postgresPid, "SIGQUIT");
+    const deadline = Date.now() + STOP_TIMEOUT_MS;
+    while (postgresPid !== null && isAlive(postgresPid) && Date.now() < deadline) sleepSync(50);
+    rmSync(path.join(RUNS_DIR, id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    process.stderr.write(`verify: stopped ${id}\n`);
+  }
+  untouchTsconfig();
+}
+
+process.on("exit", stopOwnedRunsNow);
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(128 + constants.signals[signal]));
+
 async function cleanup(target) {
-  const ids = target === "all" ? (existsSync(RUNS_DIR) ? readdirSync(RUNS_DIR) : []) : [target ?? latestRunId()].filter(Boolean);
-  for (const id of ids) {
+  for (const id of runsToClean(target)) {
     const file = instancePath(id);
     if (existsSync(file)) {
       const { pid, databaseDir } = JSON.parse(readFileSync(file, "utf8"));
@@ -270,6 +316,7 @@ async function cleanup(target) {
       if (databaseDir) await stopPostgres(databaseDir);
     }
     rmSync(path.join(RUNS_DIR, id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    ownedRuns.delete(id);
     log(`cleaned up ${id}`);
   }
   untouchTsconfig();
@@ -326,7 +373,7 @@ function audit(base) {
 async function run(names) {
   const selected = names.length === 0 || names.includes("all") ? journeyNames() : names;
   for (const name of selected) await loadJourney(name);
-  const instance = await launch();
+  const instance = await launch({ handOver: false });
   const results = [];
   try {
     const healthy = await doctor(instance.runId);
@@ -371,7 +418,7 @@ switch (command) {
     await list();
     break;
   case "launch":
-    await launch();
+    await launch({ handOver: true });
     break;
   case "doctor":
     process.exit((await doctor(args[0])) ? 0 : 1);
