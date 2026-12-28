@@ -8,7 +8,6 @@ import {
   type MembershipChangeRefusal,
   type MembershipPlan,
   type MembershipStart,
-  type NewMember,
   setLastDay,
   sortByNewest,
   startMembership,
@@ -55,9 +54,10 @@ export async function getMemberForAccount(accountId: string): Promise<Member | u
   return (await store.read(MEMBERS)).find((member) => member.accountId === accountId);
 }
 
-function newMember(input: NewMember, accountId: string | null): Member {
+function newMember(input: { readonly name: string; readonly email: string }, accountId: string): Member {
   return Member.parse({
     ...input,
+    membership: null,
     id: MemberId.parse(crypto.randomUUID()),
     accountId,
     joinedAt: new Date().toISOString(),
@@ -77,7 +77,7 @@ export function signUpMember<T extends { readonly accountId: string }>(
     if (members.some((m) => m.email === input.email)) return { ok: false, reason: "duplicate" };
     const account = await createAccount();
     if (!account.ok) return account;
-    const member = newMember({ ...input, membership: null }, account.accountId);
+    const member = newMember(input, account.accountId);
     await writer.write(MEMBERS, [...members, member]);
     return { ok: true, member, account };
   });
@@ -91,18 +91,6 @@ export function storeSeedMemberships(seeds: readonly { readonly memberId: string
     });
     await writer.write(MEMBERS, members);
     return members;
-  });
-}
-
-export function addMember(
-  input: NewMember,
-): Promise<{ readonly ok: true; readonly member: Member } | { readonly ok: false; readonly reason: "duplicate" }> {
-  return store.change(async (writer) => {
-    const members = await readMembers(writer);
-    if (members.some((m) => m.email === input.email)) return { ok: false, reason: "duplicate" };
-    const member = newMember(input, null);
-    await writer.write(MEMBERS, [...members, member]);
-    return { ok: true, member };
   });
 }
 

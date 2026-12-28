@@ -2,7 +2,8 @@ import "server-only";
 import { setUpTestDatabase } from "@/lib/server/test-database";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addClassType } from "@/features/class-types";
-import { addMember, getMember, type Member } from "@/features/members";
+import { getMember, type Member, type Membership, signUpMember, storeSeedMemberships } from "@/features/members";
+import { insertTestMemberAccount } from "@/lib/server/test-accounts";
 import { addSession, type Session } from "@/features/sessions";
 import {
   bookMember,
@@ -24,10 +25,21 @@ studioInTimeZone("UTC");
 const NOW = new Date("2030-03-01T20:00:00.000Z");
 const LAST_DAY = "2030-03-02";
 
-async function member(name: string): Promise<Member> {
-  const added = await addMember({ name, email: `${name.toLowerCase()}@example.com`, membership: { plan: "monthly", startsOn: "2030-01-01" } });
-  if (!added.ok) throw new Error(`could not add ${name}`);
-  return added.member;
+function signUp(name: string) {
+  const email = `${name.toLowerCase()}@example.com`;
+  return signUpMember({ name, email }, insertTestMemberAccount(email));
+}
+
+async function memberWithMembership(name: string, membership: Omit<Membership, "lastDay">): Promise<Member> {
+  const signedUp = await signUp(name);
+  if (!signedUp.ok) throw new Error(`could not sign up ${name}`);
+  const stored = (await storeSeedMemberships([{ memberId: signedUp.member.id, membership }])).find((candidate) => candidate.id === signedUp.member.id);
+  if (stored === undefined) throw new Error(`could not start ${name}'s membership`);
+  return stored;
+}
+
+function member(name: string): Promise<Member> {
+  return memberWithMembership(name, { plan: "monthly", startsOn: "2030-01-01" });
 }
 
 async function session(startsAt: string, capacity = 5): Promise<Session> {
@@ -147,13 +159,12 @@ describe.each(["Australia/Melbourne", "America/Los_Angeles", "UTC"])("a membersh
   }
 
   it("pays only for sessions from the first minute of the start date in the studio", async () => {
-    const added = await addMember({ name: "Sol", email: "sol@example.com", membership: { plan: "monthly", startsOn: "2030-03-03" } });
-    if (!added.ok) throw new Error("could not add Sol");
+    const sol = await memberWithMembership("Sol", { plan: "monthly", startsOn: "2030-03-03" });
     const dayBefore = await localSession(3, 2, 23, 30);
     const firstMinutes = await localSession(3, 3, 0, 30);
 
-    expect(await bookMember(dayBefore.id, added.member, NOW)).toEqual({ ok: false, reason: "no-entitlement" });
-    const booked = await bookMember(firstMinutes.id, added.member, NOW);
+    expect(await bookMember(dayBefore.id, sol, NOW)).toEqual({ ok: false, reason: "no-entitlement" });
+    const booked = await bookMember(firstMinutes.id, sol, NOW);
     expect(booked.ok && booked.booking.entitlement).toEqual({ kind: "membership" });
   });
 
@@ -208,10 +219,10 @@ describe("a booking made at the same moment as the end", () => {
     const later = await session("2030-03-10T18:00:00.000Z");
     const results = await Promise.all([
       changeMembershipLastDay(mia.id, LAST_DAY, NOW),
-      addMember({ name: "Ben", email: "ben@example.com", membership: null }),
+      signUp("Ben"),
       bookMember(later.id, mia, NOW),
       changeMembershipLastDay(mia.id, "2030-03-20", NOW),
-      addMember({ name: "Cy", email: "cy@example.com", membership: null }),
+      signUp("Cy"),
     ]);
     expect(results).toHaveLength(5);
     expect((await getMember(mia.id))?.membership?.lastDay).toBe("2030-03-20");

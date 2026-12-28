@@ -30,5 +30,5 @@ Journey `demo-data`: checks the offer on an empty gym, presses it in two tabs at
 - Session times are local wall-clock times on the server, like sessions scheduled through the form.
 - Membership start dates and the last day are whole calendar days from the load's studio date (`studioDateInDays`), not multiples of 24 hours, so a load near midnight on a daylight-saving change day still gets the right dates. `model.test.ts` pins this in Australia/Melbourne and America/Los_Angeles.
 - Members all get today's `joinedAt`, because they sign up at load time, so their past bookings predate their joining date. No rule reads `joinedAt`.
-- Anything written to the gym's tables while demo data loads waits for the load to commit (table locks), and `load.test.ts` adds a member mid-load to prove it is kept. Reads (staff pages) don't wait.
+- Anything written to the gym's tables while demo data loads waits for the load to commit (table locks), and `load.test.ts` signs up a member mid-load to prove it is kept. Reads (staff pages) don't wait.
 - The load hashes the password once (scrypt) and takes about a second in verify.
