@@ -1,4 +1,5 @@
 import "server-only";
+import { Socket } from "node:net";
 import { sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
@@ -10,6 +11,7 @@ export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type Queryable = Database | Transaction;
 
 export const DATABASE_CONNECTION_TIMEOUT_MS = 5_000;
+export const DATABASE_STALL_TIMEOUT_MS = 15_000;
 
 const OPEN_DATABASE = Symbol.for("gym-management-app.open-database");
 
@@ -21,17 +23,44 @@ function openDatabase(): OpenDatabase | undefined {
   return open.success ? open.data : undefined;
 }
 
-export function database(): Database {
+function socketDroppedWhenStalled(): Socket {
+  const socket = new Socket();
+  socket.setTimeout(DATABASE_STALL_TIMEOUT_MS, () => {
+    console.error(`A database connection sent and received nothing for ${String(DATABASE_STALL_TIMEOUT_MS)} ms; dropping it so its query fails and the pool opens a new one.`);
+    socket.destroy();
+  });
+  return socket;
+}
+
+function openPool(): Pool {
   const { databaseUrl } = readEnv();
   const open = openDatabase();
-  if (open !== undefined && open.url === databaseUrl) return drizzle({ client: open.pool });
+  if (open !== undefined && open.url === databaseUrl) return open.pool;
   if (open !== undefined) void open.pool.end();
-  const pool = new Pool({ connectionString: databaseUrl, connectionTimeoutMillis: DATABASE_CONNECTION_TIMEOUT_MS });
+  const pool = new Pool({ connectionString: databaseUrl, connectionTimeoutMillis: DATABASE_CONNECTION_TIMEOUT_MS, stream: socketDroppedWhenStalled });
+  pool.on("connect", (client) => {
+    client.on("error", (error) => {
+      console.error("A database connection failed; its queries fail and the pool drops it.", error);
+    });
+  });
   pool.on("error", (error) => {
     console.error("An idle database connection failed; the pool will open a new one.", error);
   });
   Reflect.set(globalThis, OPEN_DATABASE, { url: databaseUrl, pool });
-  return drizzle({ client: pool });
+  return pool;
+}
+
+export function database(): Database {
+  return drizzle({ client: openPool() });
+}
+
+export async function inDatabaseTransaction<R>(run: (tx: Transaction) => Promise<R>): Promise<R> {
+  const client = await openPool().connect();
+  try {
+    return await drizzle({ client }).transaction(run);
+  } finally {
+    client.release();
+  }
 }
 
 export async function closeDatabase(): Promise<void> {

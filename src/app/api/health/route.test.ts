@@ -1,7 +1,7 @@
 import "server-only";
 import { afterEach, describe, expect, it } from "vitest";
-import { closeDatabase, DATABASE_CONNECTION_TIMEOUT_MS } from "@/lib/server/database";
-import { listenAndNeverReply } from "@/lib/server/silent-database";
+import { closeDatabase, DATABASE_CONNECTION_TIMEOUT_MS, DATABASE_STALL_TIMEOUT_MS } from "@/lib/server/database";
+import { listenAndNeverReply, proxyThatCanGoSilent } from "@/lib/server/silent-database";
 import { setUpTestDatabase } from "@/lib/server/test-database";
 import { studioInTimeZone } from "@/lib/studio-time-zone-for-tests";
 import { GET } from "./route";
@@ -48,6 +48,26 @@ describe("the health check", () => {
       expect(await response.json()).toMatchObject({ ok: false, database: "unreachable" });
     } finally {
       await silent.close();
+    }
+  });
+
+  it("reports unhealthy with HTTP 503 soon after an open connection's database goes silent, and drops that connection", { timeout: 60_000 }, async () => {
+    reachableUrl = process.env["DATABASE_URL"];
+    const proxy = await proxyThatCanGoSilent(reachableUrl ?? "");
+    try {
+      process.env["DATABASE_URL"] = proxy.url;
+      expect((await GET()).status).toBe(200);
+      expect(proxy.openConnections()).toBe(1);
+      proxy.goSilent();
+      const started = Date.now();
+      const response = await GET();
+      expect(Date.now() - started).toBeLessThan(DATABASE_STALL_TIMEOUT_MS + 3_000);
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ ok: false, database: "unreachable" });
+      await expect.poll(() => proxy.openConnections()).toBe(0);
+      await closeDatabase();
+    } finally {
+      await proxy.close();
     }
   });
 });
