@@ -5,8 +5,16 @@ import { STUDIO_TIME_ZONE_SETTING, StudioTimeZone } from "@/lib/studio-time";
 
 const EnvSchema = z.object({
   DATABASE_URL: z.string("Set DATABASE_URL to a Postgres connection string. `npm run dev` starts a local database and sets it for you.").min(1),
-  BUILD_ID: z.string().min(1).default("dev"),
+  BUILD_ID: z.string().min(1).optional(),
 });
+
+const VercelDeploymentCommit = z.object({ VERCEL: z.literal("1"), VERCEL_GIT_COMMIT_SHA: z.string().min(1) });
+
+function buildId(configured: string | undefined): string {
+  if (configured !== undefined) return configured;
+  const vercel = VercelDeploymentCommit.safeParse({ VERCEL: process.env["VERCEL"], VERCEL_GIT_COMMIT_SHA: process.env["VERCEL_GIT_COMMIT_SHA"] });
+  return vercel.success ? vercel.data.VERCEL_GIT_COMMIT_SHA : "dev";
+}
 
 const AuthSecret = z
   .string("Set BETTER_AUTH_SECRET to a random string of at least 32 characters, e.g. from `openssl rand -base64 32`. `next dev` takes a non-secret default from .env.development.")
@@ -27,7 +35,7 @@ export function readEnv(): Env {
     DATABASE_URL: process.env["DATABASE_URL"],
     BUILD_ID: process.env["BUILD_ID"],
   });
-  return { databaseUrl: parsed.DATABASE_URL, buildId: parsed.BUILD_ID };
+  return { databaseUrl: parsed.DATABASE_URL, buildId: buildId(parsed.BUILD_ID) };
 }
 
 export function readAuthSecret(): string {
