@@ -42,10 +42,11 @@ export function MembershipLastDayForm({
   readonly lastDay: string | null;
   readonly sessionDates: readonly string[];
 }) {
-  const [result, formAction, pending] = useActionState(submitMembershipLastDay.bind(null, memberId), initial);
+  const [result, formAction, pending] = useActionState(submitMembershipLastDay, initial);
 
   return (
     <form action={formAction} aria-label={lastDay === null ? "End membership" : "Move last day"} noValidate>
+      <input type="hidden" name="memberId" value={memberId} />
       <LastDayField key={lastDay ?? "none"} earliest={earliest} lastDay={lastDay} sessionDates={sessionDates} />
       <button type="submit" disabled={pending}>
         {pending ? "Saving…" : lastDay === null ? "End membership" : "Move last day"}

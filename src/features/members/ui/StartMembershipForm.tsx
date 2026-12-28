@@ -7,11 +7,12 @@ import { submitMembershipStart } from "../server/actions";
 const initial: MembershipFormResult = { status: "idle" };
 
 export function StartMembershipForm({ memberId, today }: { readonly memberId: string; readonly today: string }) {
-  const [result, formAction, pending] = useActionState(submitMembershipStart.bind(null, memberId), initial);
+  const [result, formAction, pending] = useActionState(submitMembershipStart, initial);
   const fieldErrors = result.status === "invalid" ? result.fieldErrors : {};
 
   return (
     <form action={formAction} aria-label="Start membership" noValidate>
+      <input type="hidden" name="memberId" value={memberId} />
       <label>
         Plan
         <select name="plan" defaultValue="monthly" aria-invalid={fieldErrors.plan !== undefined}>

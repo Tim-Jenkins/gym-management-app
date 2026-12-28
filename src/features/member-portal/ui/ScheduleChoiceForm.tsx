@@ -13,10 +13,11 @@ const buttonLabels = {
 } as const satisfies Record<Exclude<MemberPlace["offer"], "none">, { readonly idle: string; readonly pending: string }>;
 
 export function ScheduleChoiceForm({ sessionId, offer, sessionLabel }: { readonly sessionId: string; readonly offer: MemberPlace["offer"]; readonly sessionLabel: string }) {
-  const [result, formAction, pending] = useActionState(submitScheduleChoice.bind(null, sessionId), initial);
+  const [result, formAction, pending] = useActionState(submitScheduleChoice, initial);
 
   return (
     <form action={formAction} aria-label={sessionLabel}>
+      <input type="hidden" name="sessionId" value={sessionId} />
       {offer !== "none" && (
         <button type="submit" name="choice" value={offer} disabled={pending}>
           {pending ? buttonLabels[offer].pending : buttonLabels[offer].idle}
