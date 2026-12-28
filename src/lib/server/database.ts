@@ -9,6 +9,8 @@ export type Database = NodePgDatabase;
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type Queryable = Database | Transaction;
 
+export const DATABASE_CONNECTION_TIMEOUT_MS = 5_000;
+
 const OPEN_DATABASE = Symbol.for("gym-management-app.open-database");
 
 const OpenDatabase = z.object({ url: z.string(), pool: z.instanceof(Pool) });
@@ -24,7 +26,7 @@ export function database(): Database {
   const open = openDatabase();
   if (open !== undefined && open.url === databaseUrl) return drizzle({ client: open.pool });
   if (open !== undefined) void open.pool.end();
-  const pool = new Pool({ connectionString: databaseUrl });
+  const pool = new Pool({ connectionString: databaseUrl, connectionTimeoutMillis: DATABASE_CONNECTION_TIMEOUT_MS });
   pool.on("error", (error) => {
     console.error("An idle database connection failed; the pool will open a new one.", error);
   });
