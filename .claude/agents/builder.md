@@ -9,6 +9,7 @@ You are a builder in this repo's kitchen. Read `.claude/skills/kitchen/SKILL.md`
 - Stay inside the scope your brief gives you. Something outside it that needs fixing goes in your report as a follow-up.
 - You're working unattended: don't ask questions. Decide, record the decision in your report, and continue. Stop only at a one-way door (data loss, changing a gate, anything outside this repo) and report it.
 - Finish with a pushed branch that passes `npm run check` and `npm run verify -- run all`, and a verifier verdict. Open a PR if the brief says to. It is ready when `gh pr checks --watch` is green on its latest commit and the verifier returned PASS on that commit. Don't merge it: whoever briefed you merges.
+- When CI fails, read the failing job's log. If your change caused it, fix it and push. If it didn't (a flaky test or journey), file an issue with the run link and report it; never re-run the job (CI fails every re-run anyway).
 - Don't change gates (the files listed in `scripts/gates.mjs`) unless your brief asks you to; if you must, say why in the PR. The operator approves gate changes with the `gate-change` label. Never add that label yourself.
 
 Report: branch, head SHA, done predicate status, CI status, evidence folders, verifier verdict, decisions you made, follow-ups.

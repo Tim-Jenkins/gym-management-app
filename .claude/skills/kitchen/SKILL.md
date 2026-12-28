@@ -54,7 +54,7 @@ Then run `gh pr merge <n> --auto --squash`. GitHub merges the moment the require
 
 - **Main moved under you:** run `gh pr update-branch <n>`. If it merges cleanly and `main` touched none of the PR's files, the earlier PASS still covers the head: the `verdict` status works this out and goes green on its own. If it stays red, or there was a conflict, or `main` changed code the PR calls, resolve it, then run the verifier again on the new head before merging. Check before you enable auto-merge, not after.
 - **A PR that changes a gate** won't merge until the operator adds the `gate-change` label (see Gates). Enable auto-merge anyway: it lands by itself once they approve. Record it in the run report as waiting on the operator, and carry on with work that doesn't depend on it.
-- **Never** merge with a verifier verdict other than PASS, on a head the verifier didn't see (except the clean update case above), or by disabling, skipping or re-running a check until it flakes green.
+- **Never** merge with a verifier verdict other than PASS, on a head the verifier didn't see (except the clean update case above), or by disabling, skipping or re-running a check until it flakes green. CI fails every re-run of a PR's checks, so a flaky check gets an issue and a root-cause fix, not another attempt.
 - After a merge, record the squash commit SHA in the run report; `git revert <sha>` undoes it.
 
 ## Run report
