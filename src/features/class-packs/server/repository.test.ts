@@ -1,13 +1,14 @@
 import "server-only";
 import { setUpTestDatabase } from "@/lib/server/test-database";
 import { describe, expect, it } from "vitest";
-import { addMember } from "@/features/members";
+import { signUpMember } from "@/features/members";
+import { insertTestMemberAccount } from "@/lib/server/test-accounts";
 import { creditBalance, listClassPacks, refundCredit, sellClassPack, spendCredit } from "./repository";
 
 setUpTestDatabase();
 
 async function memberWithPack(credits: number) {
-  const added = await addMember({ name: "Mia", email: "mia@example.com", membership: null });
+  const added = await signUpMember({ name: "Mia", email: "mia@example.com" }, insertTestMemberAccount("mia@example.com"));
   if (!added.ok) throw new Error("could not add Mia");
   const pack = await sellClassPack(added.member.id, { credits });
   return { memberId: added.member.id, pack };
