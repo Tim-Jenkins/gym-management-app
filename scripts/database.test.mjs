@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { freePort, runningPostgresPid, startPostgres, stopPostgres } from "./database.mjs";
+import { freePort, runningPostgresPid, startPostgres, stopPostgres, stopPostgresWhenProcessExits } from "./database.mjs";
 
 const DATABASE_MODULE = new URL("./database.mjs", import.meta.url).href;
 
@@ -60,6 +60,7 @@ describe("database: stopping a Postgres data directory", () => {
 
   it("finds this directory's running Postgres and stops it", async () => {
     const dir = path.join(tempDir(), "postgres");
+    stopPostgresWhenProcessExits(dir);
     await startPostgres({ dir, port: await freePort(), throwaway: true });
     const pid = runningPostgresPid(dir);
     assert.ok(pid !== null && isAlive(pid), "the started server is found by its data directory");

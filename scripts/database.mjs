@@ -94,15 +94,31 @@ export function createDatabase(serverUrl, name, template) {
   return withClient(serverUrl, (client) => client.query(`create database "${name}"${template ? ` template "${template}"` : ""}`));
 }
 
+async function appliedMigrationTimes(client) {
+  const { rows } = await client.query("select to_regclass('drizzle.__drizzle_migrations') is not null as tracked");
+  if (!rows[0].tracked) return new Set();
+  const applied = await client.query("select created_at from drizzle.__drizzle_migrations");
+  return new Set(applied.rows.map((row) => Number(row.created_at)));
+}
+
 export function migrate(url) {
   return withClient(url, async (client) => {
     await client.query("select pg_advisory_lock($1)", [MIGRATION_LOCK]);
     try {
+      const before = await appliedMigrationTimes(client);
       await applyMigrations(drizzle({ client }), { migrationsFolder: MIGRATIONS_DIR });
+      const after = await appliedMigrationTimes(client);
+      const { entries } = JSON.parse(readFileSync(path.join(MIGRATIONS_DIR, "meta", "_journal.json"), "utf8"));
+      const applied = entries.filter((entry) => after.has(entry.when) && !before.has(entry.when)).map((entry) => entry.tag);
+      return { applied, total: after.size };
     } finally {
       await client.query("select pg_advisory_unlock($1)", [MIGRATION_LOCK]);
     }
   });
+}
+
+export function describeMigration({ applied, total }) {
+  return applied.length > 0 ? `applied ${applied.join(", ")}; ${total} applied in all` : `no pending migrations; ${total} applied`;
 }
 
 export async function appTables(client) {
