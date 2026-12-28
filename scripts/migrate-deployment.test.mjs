@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createDatabase, freePort, startPostgres } from "./database.mjs";
+import { MIGRATIONS_DIR, createDatabase, freePort, startPostgres } from "./database.mjs";
 import { deploymentMigration } from "./migrate-deployment.mjs";
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "migrate-deployment.mjs");
@@ -68,10 +68,19 @@ describe("migrate-deployment: the build step", () => {
     const first = runScript(env);
     assert.equal(first.status, 0, first.stderr);
     assert.match(first.stdout, /preview deployment: migrating the database at 127\.0\.0\.1/);
-    assert.match(first.stdout, /applied 0000_initial, 0001_accounts, 0002_staff_accounts/);
+    const tags = JSON.parse(readFileSync(path.join(MIGRATIONS_DIR, "meta", "_journal.json"), "utf8")).entries.map((entry) => entry.tag);
+    assert.ok(tags.length > 0);
+    assert.ok(first.stdout.includes(`applied ${tags.join(", ")}; ${tags.length} applied in all`), first.stdout);
     const second = runScript(env);
     assert.equal(second.status, 0, second.stderr);
-    assert.match(second.stdout, /no pending migrations; 3 applied/);
+    assert.ok(second.stdout.includes(`no pending migrations; ${tags.length} applied`), second.stdout);
+  });
+
+  it("fails the build without printing the URL when the database URL is malformed", () => {
+    const result = runScript({ VERCEL: "1", VERCEL_ENV: "production", DATABASE_URL_UNPOOLED: "not a url secret-password" });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /migration failed/);
+    assert.doesNotMatch(result.stdout + result.stderr, /secret-password/);
   });
 
   it("fails the build when the database can't be migrated", () => {

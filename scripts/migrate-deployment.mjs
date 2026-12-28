@@ -16,6 +16,7 @@ export function deploymentMigration(env) {
 }
 
 function errorMessage(error) {
+  if (error instanceof TypeError && "input" in error) return "the database URL is not a valid URL";
   if (!(error instanceof Error)) return String(error);
   return error.cause instanceof Error ? `${error.message}\n${error.cause.message}` : error.message;
 }
@@ -30,9 +31,9 @@ async function main() {
     process.stderr.write(`migrate-deployment: ${plan.reason}. The deploy stops here; the previous deployment keeps serving.\n`);
     process.exit(1);
   }
-  const { hostname, pathname } = new URL(plan.url);
-  process.stdout.write(`migrate-deployment: ${plan.environment} deployment: migrating the database at ${hostname}${pathname}\n`);
   try {
+    const { hostname, pathname } = new URL(plan.url);
+    process.stdout.write(`migrate-deployment: ${plan.environment} deployment: migrating the database at ${hostname}${pathname}\n`);
     process.stdout.write(`migrate-deployment: ${describeMigration(await migrate(plan.url))}\n`);
   } catch (error) {
     process.stderr.write(`migrate-deployment: migration failed: ${errorMessage(error)}\n`);
