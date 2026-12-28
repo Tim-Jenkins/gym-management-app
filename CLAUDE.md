@@ -76,11 +76,14 @@ Each rule is enforced by a check, not by this file. If a rule here has no enforc
 | Migrations are forward only and additive; a rename or removal ships as expand then contract (kitchen skill, Migrations). A destructive one (drop, rename, type change, `DELETE`/`TRUNCATE`/`UPDATE`, new `NOT NULL` without a default) merges only with the operator's `destructive-migration` label | CI `gates` job runs `scripts/check-migrations.mjs` from `main` over the PR's `drizzle/` changes; editing or deleting a merged migration, snapshot or journal entry always fails |
 | Every Vercel deployment's database is migrated before its code serves requests, and a failed migration fails the deploy so the previous deployment keeps serving; local and CI builds never touch a deployed database | `npm run build` runs `scripts/migrate-deployment.mjs` first; `scripts/migrate-deployment.test.mjs` covers which builds migrate and that a failure exits non-zero |
 | No dependency with a known critical advisory, unless it is accepted in `scripts/audit-allowlist.json` with its GHSA id, a reason and an expiry at most 90 days out (expired entries fail; the allowlist is a gate, so accepting one needs the operator's label) | CI `check` job runs `scripts/check-advisories.mjs` from `main` over `npm audit --json` |
+| A failing check is never re-run until it passes: a flaky test or journey gets its root cause fixed and a new commit (PR #2's run 49507223330 and PR #99's run 52259860700 were both re-run to green) | CI `check` and `verify` fail on any re-run attempt of a PR's run (`github.run_attempt > 1`), naming the fix |
 | Commits and pushes are checked early | `.githooks/pre-commit` (`npm run check`), `.githooks/pre-push` (`verify run all`); CI reruns both, so skipping them gains nothing |
 
 ## Judgment calls (no check can enforce these)
 
 - Enforce rules on the code, in lint, types, tests and CI. Hooks give feedback; they aren't a security boundary. Don't add hooks that parse or police shell commands.
+
+- Parallel agents never share files: a builder keeps its PR body and logs in its own worktree's `.verify/`, and a verifier works in a worktree of its own, never the builder's (written into `.claude/agents/builder.md` and `verifier.md`). Mistake: builders writing `pr-body.md` in a shared scratchpad overwrote each other's PR bodies, and a verifier run inside a builder's worktree mixed its servers and evidence with the builder's.
 
 - Fix the root cause. A guard or retry around a symptom is not a fix.
 - Tests check behaviour users can observe, not internals. Delete a test that can't fail.
