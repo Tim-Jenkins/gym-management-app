@@ -1,7 +1,7 @@
 import "server-only";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { studioInTimeZone } from "@/lib/studio-time-zone-for-tests";
-import { checkEnvAtStartup, readAppUrl, readDemoPassword } from "./env";
+import { checkEnvAtStartup, readAppUrl, readDemoPassword, readEnv } from "./env";
 
 studioInTimeZone("Australia/Melbourne");
 
@@ -121,5 +121,45 @@ describe("the app's address, used for setup links and by Better Auth", () => {
     expect(() => {
       checkEnvAtStartup();
     }).toThrow(/BETTER_AUTH_URL must be the app's public address/);
+  });
+});
+
+describe("the build id that /api/health reports", () => {
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+
+  beforeEach(() => {
+    for (const name of ["BUILD_ID", "VERCEL", "VERCEL_GIT_COMMIT_SHA"]) vi.stubEnv(name, undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is the deployment's commit on Vercel when BUILD_ID isn't set", () => {
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", commit);
+    expect(readEnv().buildId).toBe(commit);
+    expect(() => {
+      checkEnvAtStartup();
+    }).not.toThrow();
+  });
+
+  it("is BUILD_ID when it is set, even on Vercel, so verify runs see their own build", () => {
+    vi.stubEnv("BUILD_ID", "verify-run-1");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", commit);
+    expect(readEnv().buildId).toBe("verify-run-1");
+  });
+
+  it.each([
+    ["off Vercel", { VERCEL_GIT_COMMIT_SHA: commit }],
+    ["on Vercel with no commit", { VERCEL: "1" }],
+    ["on Vercel with an empty commit", { VERCEL: "1", VERCEL_GIT_COMMIT_SHA: "" }],
+  ])("is dev %s with no BUILD_ID", (_case, settings) => {
+    for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
+    expect(readEnv().buildId).toBe("dev");
+    expect(() => {
+      checkEnvAtStartup();
+    }).not.toThrow();
   });
 });
