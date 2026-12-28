@@ -343,6 +343,105 @@ const memberPortalNoStaffUi = {
   },
 };
 
+const ACTIONS_PATH = /(^|\/)server\/actions(\.ts)?$/;
+const EXPORT_ALL = /export\s+\*\s+from\s*["']([^"']+)["']/g;
+const DECLARED_EXPORT = /export\s+(?:async\s+)?(?:function\*?|const|let|var)\s+([A-Za-z_$][\w$]*)/g;
+
+function declaredExports(file) {
+  const source = existsSync(`${file}.ts`) ? readFileSync(`${file}.ts`, "utf8") : "";
+  return [...source.matchAll(DECLARED_EXPORT)].map((match) => match[1]);
+}
+
+function actionReexports(cwd, feature) {
+  const indexFile = path.join(cwd, "src/features", feature, "index.ts");
+  const names = new Set();
+  if (!existsSync(indexFile)) return names;
+  const index = readFileSync(indexFile, "utf8");
+  const isActions = (from) => ACTIONS_PATH.test(from);
+  for (const [, typeOnly, list, from] of index.matchAll(NAMED_REEXPORT)) {
+    if (typeOnly || !isActions(from)) continue;
+    for (const entry of list.split(",")) {
+      const spec = entry.trim();
+      if (spec === "" || spec.startsWith("type ")) continue;
+      names.add(spec.split(/\s+as\s+/).at(-1).trim());
+    }
+  }
+  for (const [, from] of index.matchAll(EXPORT_ALL)) {
+    if (isActions(from)) for (const name of declaredExports(path.resolve(path.dirname(indexFile), from.replace(/\.ts$/, "")))) names.add(name);
+  }
+  return names;
+}
+
+const noBoundServerAction = {
+  meta: {
+    type: "problem",
+    docs: { description: "Client components never give a server action bound arguments with .bind (issue #101)." },
+    messages: {
+      bound:
+        "'{{name}}.bind(...)' gives a server action bound arguments in a \"use client\" file. A form posted before the page hydrates then never gets its reply: the page hangs (issue #101). Send the value in the form instead, as a hidden input (<input type=\"hidden\" name=\"sessionId\" value={sessionId} />) or as the submit button's name and value, pass '{{name}}' to useActionState or the form unbound, and read the value in the action with form.get(\"sessionId\") and its zod schema, as PR #102 did.",
+    },
+    schema: [],
+  },
+  create(context) {
+    let isClient = false;
+    const actions = new Set();
+    const namespaces = new Set();
+    const reexportsByFeature = new Map();
+    function actionsOfIndex(feature) {
+      if (!reexportsByFeature.has(feature)) reexportsByFeature.set(feature, actionReexports(context.cwd, feature));
+      return reexportsByFeature.get(feature);
+    }
+    function boundName(object) {
+      if (object.type === "Identifier" && actions.has(object.name)) return object.name;
+      if (
+        object.type === "MemberExpression" &&
+        object.object.type === "Identifier" &&
+        namespaces.has(object.object.name) &&
+        !object.computed &&
+        object.property.type === "Identifier"
+      ) {
+        return `${object.object.name}.${object.property.name}`;
+      }
+      return null;
+    }
+    return {
+      Program(node) {
+        isClient = hasDirective(node, "use client");
+      },
+      ImportDeclaration(node) {
+        if (!isClient || node.importKind === "type") return;
+        const target = resolveToProjectPath(context, node.source.value);
+        if (target === null) return;
+        const index = /^src\/features\/([^/]+)(\/index(\.ts)?)?$/.exec(target);
+        const fromActions = ACTIONS_PATH.test(target);
+        if (!fromActions && !index) return;
+        const indexActions = index ? actionsOfIndex(index[1]) : new Set();
+        for (const spec of node.specifiers) {
+          if (spec.importKind === "type") continue;
+          if (spec.type === "ImportNamespaceSpecifier") {
+            if (fromActions) namespaces.add(spec.local.name);
+          } else if (spec.type === "ImportDefaultSpecifier") {
+            if (fromActions) actions.add(spec.local.name);
+          } else if (fromActions || indexActions.has(spec.imported.name)) {
+            actions.add(spec.local.name);
+          }
+        }
+      },
+      CallExpression(node) {
+        if (!isClient) return;
+        const callee = node.callee;
+        if (callee.type !== "MemberExpression") return;
+        const isBind = callee.computed
+          ? callee.property.type === "Literal" && callee.property.value === "bind"
+          : callee.property.type === "Identifier" && callee.property.name === "bind";
+        if (!isBind) return;
+        const name = boundName(callee.object);
+        if (name !== null) context.report({ node, messageId: "bound", data: { name } });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "kitchen" },
   rules: {
@@ -354,5 +453,6 @@ export default {
     "no-imperative-timers": noImperativeTimers,
     "no-comments": noComments,
     "member-portal-no-staff-ui": memberPortalNoStaffUi,
+    "no-bound-server-action": noBoundServerAction,
   },
 };

@@ -33,6 +33,7 @@ export default tseslint.config(
       "kitchen/no-imperative-timers": "error",
       "kitchen/no-comments": "error",
       "kitchen/member-portal-no-staff-ui": "error",
+      "kitchen/no-bound-server-action": "error",
     },
   },
   {
