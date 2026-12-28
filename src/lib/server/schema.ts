@@ -188,3 +188,11 @@ export const waitlist = pgTable("waitlist", {
   joinedAt: instant("joined_at").notNull(),
   leftAt: instant("left_at"),
 });
+
+export const signInFailures = pgTable("sign_in_failures", {
+  seq: insertionOrder(),
+  id: uuid("id").primaryKey(),
+  email: text("email").notNull(),
+  client: text("client").notNull(),
+  failedAt: instant("failed_at").notNull(),
+});
