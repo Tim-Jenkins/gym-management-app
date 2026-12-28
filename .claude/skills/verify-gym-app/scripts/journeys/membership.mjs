@@ -288,5 +288,21 @@ export default {
     const pamMovedTo = storedMember(evidence, pam).membership.lastDay;
     expect(pamMovedTo === s7.date, `moving Pam's last day after a refusal stored ${JSON.stringify(pamMovedTo)}, not ${s7.date}`);
     await evidence.step("moved-before-scripts-ran");
+
+    await openMember(page, baseUrl, pam);
+    const refusedMove = await chooseLastDay(page, "Move last day", yesterday, "This cancels 1 booking paid by the membership after the last day.");
+    await refusedMove.getByRole("button", { name: "Move last day", exact: true }).click();
+    await expectAlert(refusedMove, "Choose today or a later date.");
+    expect((await refusedMove.getByLabel("Last day").inputValue()) === yesterday, "after a refusal the Move last day field no longer shows the date entered");
+    await page.getByRole("form", { name: "Remove last day" }).getByRole("button", { name: "Remove last day" }).click();
+    await page.getByTestId("member-last-day").waitFor({ state: "detached", timeout: 10_000 });
+    const emptied = page.getByRole("form", { name: "End membership", exact: true });
+    const leftAfterRefusal = await emptied.getByLabel("Last day").inputValue();
+    expect(leftAfterRefusal === "", `after a refusal then removing the last day the End membership form shows ${JSON.stringify(leftAfterRefusal)}`);
+    const leftAlerts = await emptied.getByRole("alert").allTextContents();
+    expect(leftAlerts.length === 0, `after a refusal then removing the last day the End membership form still says ${JSON.stringify(leftAlerts)}`);
+    expect((await page.getByTestId("last-day-preview").count()) === 0, "after a refusal then removing the last day the preview is still shown");
+    expect(storedMember(evidence, pam).membership.lastDay === null, "Pam's last day was not removed");
+    await evidence.step("removed-after-refusal");
   },
 };

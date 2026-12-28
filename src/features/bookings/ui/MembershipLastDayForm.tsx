@@ -43,21 +43,24 @@ export function MembershipLastDayForm({
   readonly sessionDates: readonly string[];
 }) {
   const [result, formAction, pending] = useActionState(submitMembershipLastDay, initial);
+  const saved = lastDay ?? "";
+  const refusedNow = result.status === "refused" && result.entered.savedLastDay === saved ? result : undefined;
 
   return (
     <form action={formAction} aria-label={lastDay === null ? "End membership" : "Move last day"} noValidate>
       <input type="hidden" name="memberId" value={memberId} />
+      <input type="hidden" name="savedLastDay" value={saved} />
       <LastDayField
         key={lastDay ?? "none"}
         earliest={earliest}
-        shown={result.status === "refused" ? result.enteredLastDay : (lastDay ?? "")}
+        shown={refusedNow === undefined ? saved : refusedNow.entered.lastDay}
         sessionDates={sessionDates}
       />
       <button type="submit" disabled={pending}>
         {pending ? "Saving…" : lastDay === null ? "End membership" : "Move last day"}
       </button>
       {result.status === "done" && result.lastDay === lastDay && <p role="status">{result.message}</p>}
-      {result.status === "refused" && <p role="alert">{result.message}</p>}
+      {refusedNow !== undefined && <p role="alert">{refusedNow.message}</p>}
     </form>
   );
 }
