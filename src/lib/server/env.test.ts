@@ -1,7 +1,7 @@
 import "server-only";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { studioInTimeZone } from "@/lib/studio-time-zone-for-tests";
-import { checkEnvAtStartup, readDemoPassword } from "./env";
+import { checkEnvAtStartup, readAppUrl, readDemoPassword } from "./env";
 
 studioInTimeZone("Australia/Melbourne");
 
@@ -72,5 +72,54 @@ describe("the demo password", () => {
     expect(() => {
       checkEnvAtStartup();
     }).not.toThrow();
+  });
+});
+
+describe("the app's address, used for setup links and by Better Auth", () => {
+  beforeEach(() => {
+    for (const name of ["BETTER_AUTH_URL", "VERCEL_BRANCH_URL", "VERCEL_URL", "PORT"]) vi.stubEnv(name, undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is BETTER_AUTH_URL's origin when it is set, even on Vercel", () => {
+    vi.stubEnv("BETTER_AUTH_URL", "https://gym.example.com/api/auth/");
+    vi.stubEnv("VERCEL_BRANCH_URL", "gym-git-main.vercel.app");
+    vi.stubEnv("VERCEL_URL", "gym-abc123.vercel.app");
+    expect(readAppUrl()).toBe("https://gym.example.com");
+  });
+
+  it("is the Vercel branch address on a preview, then the deployment's own address", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_URL", "gym-abc123.vercel.app");
+    expect(readAppUrl()).toBe("https://gym-abc123.vercel.app");
+    vi.stubEnv("VERCEL_BRANCH_URL", "gym-git-a-branch.vercel.app");
+    expect(readAppUrl()).toBe("https://gym-git-a-branch.vercel.app");
+    expect(() => {
+      checkEnvAtStartup();
+    }).not.toThrow();
+  });
+
+  it("is the local server's address in development, on the port next dev chose", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    expect(readAppUrl()).toBe("http://localhost:3000");
+    vi.stubEnv("PORT", "3005");
+    expect(readAppUrl()).toBe("http://localhost:3005");
+  });
+
+  it("stops a production app with no address configured, naming BETTER_AUTH_URL", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect(() => {
+      checkEnvAtStartup();
+    }).toThrow(/Set BETTER_AUTH_URL/);
+  });
+
+  it.each(["gym.example.com", "ftp://gym.example.com", ""])("stops the app when BETTER_AUTH_URL is %j, naming the setting", (value) => {
+    vi.stubEnv("BETTER_AUTH_URL", value);
+    expect(() => {
+      checkEnvAtStartup();
+    }).toThrow(/BETTER_AUTH_URL must be the app's public address/);
   });
 });
