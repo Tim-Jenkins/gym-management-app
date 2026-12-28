@@ -120,6 +120,15 @@ async function expectNoOtherNames(page, others, where) {
   for (const name of others) expect(!text.includes(name), `${where} shows another member's name: ${name}`);
 }
 
+async function withoutScripts(page, use) {
+  const context = await page.context().browser().newContext({ javaScriptEnabled: false, viewport: PHONE });
+  try {
+    return await use(await context.newPage());
+  } finally {
+    await context.close();
+  }
+}
+
 function stored(evidence, collection, session) {
   return evidence.readData(collection).filter((row) => row.sessionId === session.id);
 }
@@ -135,7 +144,7 @@ export default {
     const ada = await addMember(page, baseUrl, evidence, { name: "Ada Lovelace", email: "ada@example.com", membershipStartsOn: today });
     const grace = await addMember(page, baseUrl, evidence, { name: "Grace Hopper", email: "grace@example.com", credits: 3 });
     const nell = await addMember(page, baseUrl, evidence, { name: "Nell Ward", email: "nell@example.com" });
-    await addMember(page, baseUrl, evidence, { name: "Bob Stone", email: "bob@example.com", membershipStartsOn: today });
+    const bob = await addMember(page, baseUrl, evidence, { name: "Bob Stone", email: "bob@example.com", membershipStartsOn: today });
     const lee = await addMember(page, baseUrl, evidence, { name: "Lee Park", email: "lee@example.com", membershipStartsOn: today, credits: 1 });
     const everyone = ["Ada Lovelace", "Grace Hopper", "Nell Ward", "Bob Stone", "Lee Park"];
     const othersThan = (name) => everyone.filter((other) => other !== name);
@@ -307,6 +316,16 @@ export default {
     expect(!leeBookings.some((b) => b.sessionId === uma.id), "Lee was booked after her last day with no credits left");
     await expectNoOtherNames(page, othersThan("Lee Park"), "Lee's schedule");
     await evidence.step("membership-last-day-respected");
+
+    await withoutScripts(page, async (noScripts) => {
+      await signInAs(noScripts, baseUrl, evidence, "Bob Stone");
+      await openSchedule(noScripts, baseUrl);
+      await choose(noScripts, "Uma", "Book");
+      await expectMessage(noScripts, "Uma", "status", "You're booked in on your membership.");
+      evidence.note("Uma's session as Bob sees it after booking with the page's scripts not run", (await card(noScripts, "Uma").innerText()).trim());
+    });
+    const bobOnUma = stored(evidence, "bookings", uma).filter((b) => b.memberId === bob.id);
+    expect(bobOnUma.length === 1 && bobOnUma[0].status === "booked", `Bob's stored bookings on Uma's session after booking before the page's scripts ran: ${JSON.stringify(bobOnUma)}`);
     await staff.close();
 
     const waitMs = new Date(soon.startsAt).getTime() - Date.now() + 2_000;

@@ -43,7 +43,9 @@ export async function signOutAsStaff(): Promise<void> {
   redirect(STAFF_SIGN_IN_PATH);
 }
 
-export async function setUpStaffPassword(token: string, _previous: SetupPasswordResult, form: FormData): Promise<SetupPasswordResult> {
+export async function setUpStaffPassword(_previous: SetupPasswordResult, form: FormData): Promise<SetupPasswordResult> {
+  const token = form.get("token");
+  if (typeof token !== "string") return { status: "unusable", message: SETUP_LINK_UNUSABLE_MESSAGE };
   const password = SetupPassword.safeParse(form.get("password"));
   if (!password.success) return { status: "invalid", message: password.error.issues[0]?.message ?? "Choose a password" };
   const result = await setPasswordWithSetupLink(token, password.data, new Date());
@@ -62,8 +64,10 @@ export async function submitNewStaffAccount(_previous: AddStaffResult, form: For
   return { status: "added", name: created.account.name, setupLink: `${readAppUrl()}${setupLinkPath(created.token)}`, expires: formatExpiry(created.expiresAt) };
 }
 
-export async function submitStaffRemoval(accountId: string): Promise<RemoveStaffResult> {
+export async function submitStaffRemoval(_previous: RemoveStaffResult, form: FormData): Promise<RemoveStaffResult> {
   const staff = await requireStaff();
+  const accountId = form.get("accountId");
+  if (typeof accountId !== "string") return { status: "refused", message: REMOVE_MISSING_MESSAGE };
   const result = await removeStaffAccount(accountId, staff.id);
   if (!result.ok) return { status: "refused", message: result.reason === "self" ? REMOVE_SELF_MESSAGE : REMOVE_MISSING_MESSAGE };
   revalidatePath(STAFF_ACCOUNTS_PATH);

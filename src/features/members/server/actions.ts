@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  MemberId,
   type MembershipChangeRefusal,
   type MembershipFormResult,
   membershipChangeRefusalMessage,
@@ -12,16 +13,21 @@ import { getMember, startMemberMembership, switchMemberPlan } from "./repository
 import { planLabel } from "../ui/planLabel";
 import { requireStaff } from "@/features/staff";
 
+const MISSING_MEMBER: MembershipFormResult = { status: "refused", message: "This member no longer exists." };
+
 async function refusal(memberId: string, reason: MembershipChangeRefusal | "missing-member"): Promise<MembershipFormResult> {
   const member = await getMember(memberId);
-  if (member === undefined || reason === "missing-member") return { status: "refused", message: "This member no longer exists." };
+  if (member === undefined || reason === "missing-member") return MISSING_MEMBER;
   return { status: "refused", message: membershipChangeRefusalMessage(reason, member) };
 }
 
-export async function submitMembershipStart(memberId: string, _previous: MembershipFormResult, form: FormData): Promise<MembershipFormResult> {
+export async function submitMembershipStart(_previous: MembershipFormResult, form: FormData): Promise<MembershipFormResult> {
   await requireStaff();
   const parsed = parseMembershipStart({ plan: form.get("plan"), startsOn: form.get("startsOn") });
   if (!parsed.ok) return { status: "invalid", fieldErrors: parsed.fieldErrors };
+  const id = MemberId.safeParse(form.get("memberId"));
+  if (!id.success) return MISSING_MEMBER;
+  const memberId = id.data;
   const result = await startMemberMembership(memberId, parsed.value, new Date());
   if (!result.ok) return refusal(memberId, result.reason);
   revalidatePath("/members");
@@ -29,9 +35,12 @@ export async function submitMembershipStart(memberId: string, _previous: Members
   return { status: "done", message: `Started a ${planLabel[parsed.value.plan]} membership.` };
 }
 
-export async function submitPlanSwitch(memberId: string, plan: string): Promise<MembershipFormResult> {
+export async function submitPlanSwitch(_previous: MembershipFormResult, form: FormData): Promise<MembershipFormResult> {
   await requireStaff();
-  const chosen = parseMembershipPlan(plan);
+  const id = MemberId.safeParse(form.get("memberId"));
+  if (!id.success) return MISSING_MEMBER;
+  const memberId = id.data;
+  const chosen = parseMembershipPlan(form.get("plan"));
   if (chosen === undefined) return { status: "refused", message: "Choose monthly or annual." };
   const result = await switchMemberPlan(memberId, chosen, new Date());
   if (!result.ok) return refusal(memberId, result.reason);

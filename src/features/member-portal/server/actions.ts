@@ -105,9 +105,9 @@ async function makeChoice(choice: ScheduleChoice, sessionId: SessionId, member: 
   return { status: "refused", reason: joined.reason };
 }
 
-export async function submitScheduleChoice(sessionId: string, _previous: ScheduleChoiceResult, form: FormData): Promise<ScheduleChoiceResult> {
+export async function submitScheduleChoice(_previous: ScheduleChoiceResult, form: FormData): Promise<ScheduleChoiceResult> {
   const member = await requireMember();
-  const id = SessionId.safeParse(sessionId);
+  const id = SessionId.safeParse(form.get("sessionId"));
   const choice = ScheduleChoice.safeParse(form.get("choice"));
   if (!id.success) return { status: "refused", message: MISSING_SESSION_MESSAGE };
   if (!choice.success) return { status: "refused", message: "Choose to book or to join the waitlist." };
@@ -174,9 +174,9 @@ export async function submitOwnMembershipStart(_previous: MembershipResult, form
   return { status: "done", message: `Your ${planName[parsed.value.plan]} membership starts on ${formatDate(parsed.value.startsOn)}.` };
 }
 
-export async function submitOwnPlanSwitch(plan: string): Promise<MembershipResult> {
+export async function submitOwnPlanSwitch(_previous: MembershipResult, form: FormData): Promise<MembershipResult> {
   const member = await requireMember();
-  const chosen = parseMembershipPlan(plan);
+  const chosen = parseMembershipPlan(form.get("plan"));
   if (chosen === undefined) return { status: "refused", message: "Choose monthly or annual." };
   const result = await switchMemberPlan(member.id, chosen, new Date());
   if (!result.ok) return refused(member.id, result.reason);
