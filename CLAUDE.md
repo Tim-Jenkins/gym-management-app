@@ -55,6 +55,7 @@ Each rule is enforced by a check, not by this file. If a rule here has no enforc
 | Client components never import server code (except `server/actions`) | `kitchen/client-server-boundary` |
 | Files in `server/` folders are marked server-only | `kitchen/server-files-marked` |
 | Filesystem and Node built-ins only in `server/` folders | `kitchen/data-access-in-server` |
+| Client components never `.bind` arguments onto a server action (a form posted before hydration hangs, issue #101); send ids as a hidden input or the submit button's value and read them with `form.get` | `kitchen/no-bound-server-action` |
 | No `useEffect`/`useLayoutEffect` in product code | `kitchen/no-use-effect` |
 | No timers (`setTimeout`, `requestAnimationFrame`, …) in UI code | `kitchen/no-imperative-timers` |
 | No comments in `src/`: say it in names, types or tests | `kitchen/no-comments` |

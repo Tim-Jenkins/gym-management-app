@@ -168,3 +168,66 @@ tester.run("member-portal-no-staff-ui", plugin.rules["member-portal-no-staff-ui"
     },
   ],
 });
+
+const scheduleChoiceForm = at("src/features/member-portal/ui/ScheduleChoiceForm.tsx");
+
+tester.run("no-bound-server-action", plugin.rules["no-bound-server-action"], {
+  valid: [
+    {
+      filename: scheduleChoiceForm,
+      code: '"use client";\nimport { useActionState } from "react";\nimport { submitScheduleChoice } from "../server/actions";\nconst [result, formAction] = useActionState(submitScheduleChoice, initial);',
+    },
+    {
+      filename: scheduleChoiceForm,
+      code: '"use client";\nimport { formatDate } from "@/features/members";\nimport { label } from "../model";\nconst a = formatDate.bind(null, "en-GB");\nconst b = label.bind(null, 1);',
+    },
+    {
+      filename: scheduleChoiceForm,
+      code: '"use client";\nimport { listBookings } from "@/features/bookings";\nconst a = listBookings.bind(null);',
+    },
+    {
+      filename: scheduleChoiceForm,
+      code: '"use client";\nfunction onPick(id) {}\nconst handler = onPick.bind(null, "s1");',
+    },
+    {
+      filename: at("src/features/member-portal/SchedulePage.tsx"),
+      code: 'import { submitScheduleChoice } from "./server/actions";\nconst action = submitScheduleChoice.bind(null, "s1");',
+    },
+    {
+      filename: scheduleChoiceForm,
+      code: '"use client";\nimport type { submitScheduleChoice } from "../server/actions";\ntype A = typeof submitScheduleChoice;',
+    },
+  ],
+  invalid: [
+    {
+      filename: scheduleChoiceForm,
+      code: '"use client";\n\nimport { useActionState } from "react";\nimport type { MemberPlace } from "@/features/bookings";\nimport type { ScheduleChoiceResult } from "../model";\nimport { submitScheduleChoice } from "../server/actions";\n\nconst initial: ScheduleChoiceResult = { status: "idle" };\n\nexport function ScheduleChoiceForm({ sessionId }: { readonly sessionId: string }) {\n  const [result, formAction, pending] = useActionState(submitScheduleChoice.bind(null, sessionId), initial);\n  return null;\n}',
+      errors: [{ messageId: "bound", data: { name: "submitScheduleChoice" } }],
+    },
+    {
+      filename: at("src/features/members/ui/SwitchPlanForm.tsx"),
+      code: '"use client";\nimport { submitPlanSwitch as switchPlan } from "../server/actions";\nconst action = switchPlan.bind(null, memberId, to);',
+      errors: [{ messageId: "bound", data: { name: "switchPlan" } }],
+    },
+    {
+      filename: at("src/features/staff/ui/SetupPasswordForm.tsx"),
+      code: '"use client";\nimport { setUpStaffPassword } from "@/features/staff/server/actions";\nconst action = setUpStaffPassword["bind"](null, token);',
+      errors: [{ messageId: "bound", data: { name: "setUpStaffPassword" } }],
+    },
+    {
+      filename: at("src/features/sessions/ui/EditSessionForm.tsx"),
+      code: '"use client";\nimport { submitSessionChanges } from "@/features/bookings";\nconst action = submitSessionChanges.bind(null, sessionId);',
+      errors: [{ messageId: "bound", data: { name: "submitSessionChanges" } }],
+    },
+    {
+      filename: at("src/features/sessions/ui/EditSessionForm.tsx"),
+      code: '"use client";\nimport { submitSessionChanges as save } from "@/features/bookings/index";\nconst action = save.bind(null, sessionId);',
+      errors: [{ messageId: "bound", data: { name: "save" } }],
+    },
+    {
+      filename: at("src/features/bookings/ui/BookMemberForm.tsx"),
+      code: '"use client";\nimport * as actions from "../server/actions";\nconst action = actions.submitBooking.bind(null, sessionId);',
+      errors: [{ messageId: "bound", data: { name: "actions.submitBooking" } }],
+    },
+  ],
+});
