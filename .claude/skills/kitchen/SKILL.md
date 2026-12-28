@@ -77,7 +77,7 @@ Gates are the files that decide what counts as green: lint rules and configs, `t
 
 ## Migrations
 
-Schema changes are SQL in `drizzle/`, generated with `npm run db:generate` from `src/lib/server/schema.ts`. They run forward only, before the new code is live, so for a while the old app version runs against the new schema. CI's `gates` job runs `scripts/check-migrations.mjs` over every migration a PR adds:
+Schema changes are SQL in `drizzle/`, generated with `npm run db:generate` from `src/lib/server/schema.ts`. They run forward only, before the new code is live (every Vercel preview and production build migrates its own database before `next build`, and a failed migration fails the deploy), so for a while the old app version runs against the new schema. CI's `gates` job runs `scripts/check-migrations.mjs` over every migration a PR adds:
 
 - **Additive passes:** a new table, a nullable column, a `NOT NULL` column with a default, an index, a constraint, inserted rows.
 - **Destructive fails until the operator adds the `destructive-migration` label:** dropping or renaming a table or column, a type change, `DELETE`, `TRUNCATE`, `UPDATE`, a new `NOT NULL` without a default, and anything the check doesn't recognise. Never add that label yourself.
