@@ -8,9 +8,11 @@ import { listSessions } from "@/features/sessions";
 import { createAccountWithoutPassword, signInToAccount } from "@/lib/server/auth";
 import { database } from "@/lib/server/database";
 import { accountCredentials, accounts, accountSessions } from "@/lib/server/schema";
-import { insertTestMemberAccount } from "@/lib/server/test-accounts";
+import { createAccountsAtTheSameMoment, insertTestMemberAccount } from "@/lib/server/test-accounts";
 import { setUpTestDatabase } from "@/lib/server/test-database";
 import { studioInTimeZone } from "@/lib/studio-time-zone-for-tests";
+import { createStaffAccount } from "@/features/staff";
+import { demoMembers } from "../model";
 import { loadDemoDataIntoEmptyGym } from "./load";
 
 vi.mock("next/headers", () => ({
@@ -113,5 +115,28 @@ describe("loadDemoDataIntoEmptyGym", () => {
     expect(await load()).toEqual({ ok: false, reason: "email-taken", email: "leo.fischer@example.com" });
     expect(await storedCounts()).toEqual({ members: 0, classTypes: 0, sessions: 0, memberAccounts: 0 });
     expect(await database().select().from(accountCredentials)).toEqual([]);
+  });
+
+  it("loads nothing, and says the email is taken, when staff create an account with a demo member's email at the same moment", async () => {
+    const [firstDemoMember] = demoMembers(new Date());
+    if (firstDemoMember === undefined) throw new Error("there are no demo members");
+    const [created, loaded] = await createAccountsAtTheSameMoment(
+      () => createStaffAccount({ name: "Coach", email: firstDemoMember.email }, new Date()),
+      () => load(),
+    );
+    expect(created.ok).toBe(true);
+    expect(loaded).toEqual({ ok: false, reason: "email-taken", email: firstDemoMember.email });
+    expect(await storedCounts()).toEqual({ members: 0, classTypes: 0, sessions: 0, memberAccounts: 0 });
+  });
+
+  it("makes staff creating an account with a demo member's email at the same moment get the duplicate result", async () => {
+    const [firstDemoMember] = demoMembers(new Date());
+    if (firstDemoMember === undefined) throw new Error("there are no demo members");
+    const [loaded, created] = await createAccountsAtTheSameMoment(
+      () => load(),
+      () => createStaffAccount({ name: "Coach", email: firstDemoMember.email }, new Date()),
+    );
+    expect(loaded).toMatchObject({ ok: true });
+    expect(created).toEqual({ ok: false, reason: "duplicate" });
   });
 });
